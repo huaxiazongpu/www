@@ -89,7 +89,7 @@ data/published/
 # 1. 后端：安装依赖、准备配置、启动（端口 3001）
 cd www/server
 npm install
-cp .env.example .env        # 按需改端口、数据库地址、JWT 密钥
+cp config.example.json config.local.json   # 按需改端口、数据库地址、JWT 密钥
 npm start
 
 # 2. 导入 demo 数据作种子（幂等，可重复跑）
@@ -240,11 +240,11 @@ www/
 ├── demo/                  # 静态演示页面（保留不动，不进入构建）
 ├── server/                # 后端 API
 │   ├── package.json
-│   ├── .env.example       # 配置模板（.env 不入库）
+│   ├── config.example.json # 配置模板（config.local.json 不入库）
 │   ├── src/
 │   │   ├── index.js       # 入口
 │   │   ├── app.js         # Express 应用与路由挂载
-│   │   ├── config/        # 环境变量
+│   │   ├── config/        # 读取 config.local.json
 │   │   ├── db/            # MongoDB 连接
 │   │   ├── models/        # User/Surname/Genealogy/Person/Relation/Source/AuditLog
 │   │   ├── routes/        # health / auth

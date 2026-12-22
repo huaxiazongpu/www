@@ -1,21 +1,39 @@
-import dotenv from 'dotenv';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(here, '../../.env') });
+const localPath = path.resolve(here, '../../config.local.json');
+const examplePath = path.resolve(here, '../../config.example.json');
 
-function required(name, fallback) {
-  const v = process.env[name] ?? fallback;
-  if (v === undefined || v === '') throw new Error(`缺少环境变量 ${name}`);
+function loadLocalConfig() {
+  if (!fs.existsSync(localPath)) {
+    throw new Error(
+      `缺少配置文件 ${localPath}。请复制 config.example.json 为 config.local.json 后填写。示例见 ${examplePath}`,
+    );
+  }
+  try {
+    return JSON.parse(fs.readFileSync(localPath, 'utf8'));
+  } catch (err) {
+    throw new Error(`无法读取 config.local.json：${err.message}`);
+  }
+}
+
+function required(cfg, key) {
+  const v = cfg[key];
+  if (v === undefined || v === null || v === '') {
+    throw new Error(`config.local.json 缺少字段 ${key}`);
+  }
   return v;
 }
 
+const fileConfig = loadLocalConfig();
+
 export const config = {
-  port: Number(required('PORT', '3001')),
-  mongoUri: required('MONGODB_URI', 'mongodb://127.0.0.1:27017/huaxiazongpu'),
-  jwtSecret: required('JWT_SECRET', 'dev-only-secret-change-me-2026'),
-  jwtExpiresIn: required('JWT_EXPIRES_IN', '7d'),
-  nodeEnv: required('NODE_ENV', 'development'),
-  clientOrigin: required('CLIENT_ORIGIN', 'http://localhost:5173'),
+  port: Number(required(fileConfig, 'port')),
+  mongoUri: String(required(fileConfig, 'mongoUri')),
+  jwtSecret: String(required(fileConfig, 'jwtSecret')),
+  jwtExpiresIn: String(required(fileConfig, 'jwtExpiresIn')),
+  nodeEnv: String(required(fileConfig, 'nodeEnv')),
+  clientOrigin: String(required(fileConfig, 'clientOrigin')),
 };

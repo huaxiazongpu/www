@@ -1,0 +1,8 @@
+{
+  "port": 3001,
+  "mongoUri": "mongodb://127.0.0.1:27017/huaxiazongpu",
+  "jwtSecret": "请改成足够长的随机字符串",
+  "jwtExpiresIn": "7d",
+  "nodeEnv": "development",
+  "clientOrigin": "http://localhost:5180"
+}
