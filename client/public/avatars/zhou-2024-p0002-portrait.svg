@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <circle cx="60" cy="60" r="58" fill="#f6f1e6" stroke="#3f5a63" stroke-width="2"/>
+  <circle cx="60" cy="60" r="54" fill="#3f5a63" fill-opacity="0.15"/>
+  <text x="60" y="74" text-anchor="middle" font-size="54" font-family="serif" fill="#3f5a63">周</text>
+  <circle cx="98" cy="22" r="13" fill="#3f5a63"/>
+  <text x="98" y="27" text-anchor="middle" font-size="13" font-family="sans-serif" fill="#fffdf7">男</text>
+  <text x="60" y="107" text-anchor="middle" font-size="9" font-family="sans-serif" fill="#3f5a63">黛青</text>
+</svg>

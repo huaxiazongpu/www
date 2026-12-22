@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>怀宁何氏族谱·何家渡股 · 世系图 · 华夏总谱</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-seal">谱</span>
+      <span class="brand-text"><strong>华夏总谱</strong><span>各姓氏宗谱 · 公开检索与浏览</span></span>
+    </a>
+    <nav class="site-nav">
+      <a href="index.html">首页</a>
+      <a href="surname.html">姓氏</a>
+      <a href="genealogy.html">谱库</a>
+      <a class="active" href="tree.html">世系</a>
+      <a href="search.html">检索</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="crumb"><a href="index.html">首页</a><span class="sep">›</span><a href="surname.html">何氏</a><span class="sep">›</span><a href="genealogy.html">怀宁何氏族谱·何家渡股</a><span class="sep">›</span>世系图</div>
+  <div class="demo-note">演示数据：人物姓名、年代与世系关系均为虚构。世系可展开到六世，支持折叠与按世代查看。</div>
+
+  <div class="page-head">
+    <h1>怀宁何氏族谱·何家渡股 · 世系图</h1>
+    <p>自始迁祖何文渊起，按父子相承逐层展开。共六世，示例展示其中一支。</p>
+  </div>
+
+  <div class="tree-toolbar">
+    <label for="rootFilter">视图</label>
+    <select id="rootFilter">
+      <option value="all">全谱（35 人）</option>
+      <option value="p0002">何宗翰支 · 3 代</option>
+      <option value="p0005">何承祖支 · 3 代</option>
+      <option value="p0009">何廷芳支 · 3 代</option>
+    </select>
+    <label for="genFilter">显示至</label>
+    <select id="genFilter">
+      <option value="all">全部世代</option>
+      <option value="1">一世</option>
+      <option value="2">二世</option>
+      <option value="3">三世</option>
+      <option value="4">四世</option>
+      <option value="5">五世</option>
+      <option value="6">六世</option>
+    </select>
+    <input id="treeSearch" type="text" placeholder="在世系中找姓名">
+    <button class="btn btn-ghost btn-sm" id="expandAll" type="button">展开全部</button>
+    <button class="btn btn-ghost btn-sm" id="collapseAll" type="button">折叠全部</button>
+    <span class="spacer"></span>
+    <span class="tree-legend">点姓名看人物详情 · 点 <b>−</b> 折叠分支</span>
+  </div>
+
+  <div id="treeRoot" class="tree"></div>
+  <p class="branch-hint" id="branchHint"></p>
+
+  <p class="small muted" style="margin-top:14px">世系图只读，更正需通过录入端提交；每条记录的人物页都附原谱卷次与页码。</p>
+</main>
+<footer class="site-footer">华夏总谱 · 演示页面 · 所有数据均为虚构，仅用于界面展示</footer>
+<script src="assets/app.js"></script>
+</body>
+</html>

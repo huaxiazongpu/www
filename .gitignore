@@ -1,0 +1,17 @@
+# 依赖与构建产物
+node_modules/
+client/dist/
+client/node_modules/
+server/node_modules/
+
+# 本地配置与运行数据
+.env
+server/.env
+server/data/
+server/backup/
+*.log
+.DS_Store
+
+# 编辑器
+.idea/
+.vscode/

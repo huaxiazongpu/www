@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>检索 · 华夏总谱</title>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="index.html">
+      <span class="brand-seal">谱</span>
+      <span class="brand-text"><strong>华夏总谱</strong><span>各姓氏宗谱 · 公开检索与浏览</span></span>
+    </a>
+    <nav class="site-nav">
+      <a href="index.html">首页</a>
+      <a href="surname.html">姓氏</a>
+      <a href="genealogy.html">谱库</a>
+      <a href="tree.html">世系</a>
+      <a class="active" href="search.html">检索</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap wrap-narrow">
+  <div class="crumb"><a href="index.html">首页</a><span class="sep">›</span>检索</div>
+  <div class="demo-note">演示数据：检索结果为虚构示例，按 URL 中的关键词做简单高亮。</div>
+
+  <div class="page-head">
+    <h1>查谱</h1>
+    <p>可按姓名、字、号、籍贯检索。同名人物会标出所属谱书与世代，注意区分。</p>
+  </div>
+
+  <form class="search-bar" action="search.html" method="get">
+    <input id="q" type="text" name="q" placeholder="输入姓名或字，例如：何廷芳">
+    <select name="surname"><option value="">全部姓氏</option><option selected>何氏</option><option>王氏</option><option>张氏</option></select>
+    <select name="book"><option value="">全部谱书</option><option selected>怀宁何氏族谱·何家渡股</option><option>何氏东房支谱</option></select>
+    <button class="btn" type="submit">检索</button>
+  </form>
+
+  <section class="card pad">
+    <h2 class="section-title">检索结果 <span class="small muted" id="resultCount" style="font-weight:400">共 4 条</span></h2>
+
+    <div class="result-item">
+      <h3><a class="result-name" href="person.html" data-name="何廷芳">何廷芳</a> <span class="tag tag-red">四世</span></h3>
+      <p>字兰谷，1826—1891 · 配刘氏，子二人 · <a href="genealogy.html">怀宁何氏族谱·何家渡股</a> 卷三、卷四</p>
+    </div>
+    <div class="result-item">
+      <h3><a class="result-name" href="person.html" data-name="何绍庭">何绍庭</a> <span class="tag">五世</span></h3>
+      <p>字慕周，1852—1917 · 何廷芳长子 · <a href="genealogy.html">怀宁何氏族谱·何家渡股</a> 卷三</p>
+    </div>
+    <div class="result-item">
+      <h3><a class="result-name" href="person.html" data-name="何文渊">何文渊</a> <span class="tag">一世</span></h3>
+      <p>字静庵，1752—1818 · 始迁祖，配陈氏，子三人 · <a href="genealogy.html">怀宁何氏族谱·何家渡股</a> 卷二</p>
+    </div>
+    <div class="result-item">
+      <h3><a class="result-name" href="person.html" data-name="何鸿钧">何鸿钧</a> <span class="tag">六世</span></h3>
+      <p>字衡甫，1881—1943 · 何绍庭长子 · <a href="genealogy.html">怀宁何氏族谱·何家渡股</a> 卷三</p>
+    </div>
+  </section>
+</main>
+<footer class="site-footer">华夏总谱 · 演示页面 · 所有数据均为虚构，仅用于界面展示</footer>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search).get('q') || '';
+  var input = document.getElementById('q');
+  if (input) input.value = q;
+  document.querySelectorAll('.result-name').forEach(function (a) {
+    var name = a.getAttribute('data-name');
+    a.textContent = '';
+    if (q && name.indexOf(q) !== -1) {
+      var i = name.indexOf(q);
+      a.appendChild(document.createTextNode(name.slice(0, i)));
+      var m = document.createElement('mark');
+      m.textContent = q;
+      a.appendChild(m);
+      a.appendChild(document.createTextNode(name.slice(i + q.length)));
+    } else {
+      a.textContent = name;
+    }
+  });
+  if (q) document.getElementById('resultCount').textContent = '关键词「' + q + '」· 共 4 条';
+})();
+</script>
+</body>
+</html>
