@@ -11,13 +11,29 @@
           <router-link to="/view/hall" active-class="active">祠堂</router-link>
           <router-link to="/links" active-class="active">族谱网站</router-link>
           <router-link to="/about" active-class="active">关于</router-link>
-          <template v-if="store.user">
-            <router-link to="/start" active-class="active">开始修谱</router-link>
-            <router-link to="/halls" active-class="active">我的祠堂</router-link>
-            <router-link to="/people" active-class="active">我的人物</router-link>
-            <router-link to="/genealogies" active-class="active">我的谱书</router-link>
-            <router-link to="/me" active-class="active">个人中心</router-link>
-          </template>
+          <div v-if="store.user" class="nav-menu" ref="menuRoot">
+            <button
+              type="button"
+              class="nav-menu-btn"
+              :class="{ active: isWorkbench }"
+              :aria-expanded="menuOpen ? 'true' : 'false'"
+              aria-haspopup="true"
+              @click="menuOpen = !menuOpen"
+            >
+              个人中心
+              <span class="nav-caret" aria-hidden="true">▾</span>
+            </button>
+            <div v-if="menuOpen" class="nav-dropdown" role="menu">
+              <router-link
+                v-for="item in workbenchLinks"
+                :key="item.to"
+                :to="item.to"
+                role="menuitem"
+                :class="{ active: isWorkbenchLink(item.to) }"
+                @click="menuOpen = false"
+              >{{ item.label }}</router-link>
+            </div>
+          </div>
           <router-link v-else to="/login" :class="{ active: isAuthPage }">登录</router-link>
         </nav>
       </div>
@@ -47,7 +63,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { store, dismissToast, confirmState, answerConfirm } from './store.js';
 import { authApi, getToken, setToken } from './api/index.js';
@@ -56,8 +72,40 @@ const route = useRoute();
 const isWide = computed(() => route.path.startsWith('/view/su/') || route.path.startsWith('/view/person/'));
 const isNarrow = computed(() => route.path === '/about');
 const isAuthPage = computed(() => route.path === '/login' || route.path === '/register');
+const menuOpen = ref(false);
+const menuRoot = ref(null);
+const workbenchLinks = [
+  { to: '/me', label: '个人中心' },
+  { to: '/start', label: '开始修谱' },
+  { to: '/halls', label: '我的祠堂' },
+  { to: '/people', label: '我的人物' },
+  { to: '/genealogies', label: '我的谱书' },
+];
+const isWorkbench = computed(() => workbenchLinks.some((item) => isWorkbenchLink(item.to)));
+
+function isWorkbenchLink(to) {
+  if (to === '/me') return route.path === '/me';
+  if (to === '/start') return route.path === '/start';
+  if (to === '/halls') return route.path === '/halls' || route.path.startsWith('/halls/');
+  if (to === '/people') return route.path === '/people' || route.path.startsWith('/people/') || route.path.startsWith('/persons/');
+  if (to === '/genealogies') return route.path === '/genealogies' || route.path.startsWith('/genealogies/');
+  return route.path === to;
+}
+
+function onDocClick(e) {
+  if (!menuOpen.value) return;
+  if (menuRoot.value && !menuRoot.value.contains(e.target)) menuOpen.value = false;
+}
+
+function onKeydown(e) {
+  if (e.key === 'Escape') menuOpen.value = false;
+}
+
+watch(() => route.fullPath, () => { menuOpen.value = false; });
 
 onMounted(async () => {
+  document.addEventListener('click', onDocClick);
+  document.addEventListener('keydown', onKeydown);
   if (!getToken()) return;
   try {
     store.user = (await authApi.me()).user;
@@ -65,5 +113,10 @@ onMounted(async () => {
     setToken(null);
     store.user = null;
   }
+});
+
+onUnmounted(() => {
+  document.removeEventListener('click', onDocClick);
+  document.removeEventListener('keydown', onKeydown);
 });
 </script>
