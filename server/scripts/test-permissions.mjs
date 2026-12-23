@@ -46,7 +46,7 @@ ok('账号 id 为 u- 开头', String(meOwner.data.user.id).startsWith('u-'), meO
 console.log('\n== 1. 建谱与世系 ==');
 const cg = await api('/genealogies', {
   method: 'POST', token: owner,
-  body: { surname_id: 'test', name: '权限测试谱' },
+  body: { surname: '李', name: '权限测试谱' },
 });
 const gid = cg.data.genealogy.id;
 ok('建谱成功', cg.status === 201, JSON.stringify(cg.data));
@@ -145,7 +145,7 @@ ok('分支管理员能改子树内人物', editInScope.status === 200, JSON.stri
 
 // 建一部无关的谱+人物，测试跨谱/跨分支不可越权
 const cg2 = await api('/genealogies', {
-  method: 'POST', token: owner, body: { surname_id: 'test', name: '另一部谱' },
+  method: 'POST', token: owner, body: { surname: '李', name: '另一部谱' },
 });
 const gid2 = cg2.data.genealogy.id;
 const outsider2 = (await api(`/genealogies/${gid2}/persons`, {
@@ -171,6 +171,51 @@ const memberJoinApprove = await api(`/claims/${join.data.claim.id}/approve`, {
   method: 'POST', token: memberToken,
 });
 ok('普通成员不能审批加入', memberJoinApprove.status === 403 || memberJoinApprove.status === 409, JSON.stringify(memberJoinApprove.data));
+
+console.log('\n== 8. 录入人：可改自己录入的人物，不会变成管理员 ==');
+const collector = await register('perm_collect_' + suffix);
+const collectorId = (await api('/auth/me', { token: collector })).data.user.id;
+const joinCollect = await api('/claims', {
+  method: 'POST', token: collector,
+  body: { genealogy_id: gid, type: 'join', target_user_id: collectorId, direction: 'apply' },
+});
+ok('录入人申请加入', joinCollect.status === 201, JSON.stringify(joinCollect.data));
+const beforeJoinCreate = await api(`/genealogies/${gid}/persons`, {
+  method: 'POST', token: collector, body: { name: '_未加入就录入_' },
+});
+ok('未加入不能录入', beforeJoinCreate.status === 403, JSON.stringify(beforeJoinCreate.data));
+const joinCollectOk = await api(`/claims/${joinCollect.data.claim.id}/approve`, { method: 'POST', token: owner });
+ok('主事人同意录入人加入', joinCollectOk.status === 200, JSON.stringify(joinCollectOk.data));
+const gAfterJoin = await api(`/genealogies/${gid}`, { token: owner });
+ok('加入后不是谱管理员', !(gAfterJoin.data.genealogy.admins || []).includes(collectorId), JSON.stringify(gAfterJoin.data.genealogy.admins));
+const collectPerms = await api(`/genealogies/${gid}`, { token: collector });
+ok('加入后角色是录入人', collectPerms.data.genealogy.permissions?.role === 'contributor', JSON.stringify(collectPerms.data.genealogy.permissions));
+ok('录入人不能添加管理员', collectPerms.data.genealogy.permissions?.can_grant === false);
+const createdByCollector = await api(`/genealogies/${gid}/persons`, {
+  method: 'POST', token: collector, body: { name: '_录入人写的_' },
+});
+ok('录入人可以录入人物', createdByCollector.status === 201, JSON.stringify(createdByCollector.data));
+const ownPid = createdByCollector.data.person?.id;
+const editOwn = await api(`/persons/${ownPid}`, {
+  method: 'PUT', token: collector, body: { bio: '自己改自己录入的' },
+});
+ok('录入人能改自己录入的人物', editOwn.status === 200, JSON.stringify(editOwn.data));
+const editOthers = await api(`/persons/${root}`, {
+  method: 'PUT', token: collector, body: { bio: '越权改别人的' },
+});
+ok('录入人不能改别人录入的人物', editOthers.status === 403, JSON.stringify(editOthers.data));
+const grantByCollector = await api(`/genealogies/${gid}/admins`, {
+  method: 'POST', token: collector, body: { user_id: collectorId },
+});
+ok('录入人不能把自己加成管理员', grantByCollector.status === 403, JSON.stringify(grantByCollector.data));
+const grantByAdmin = await api(`/genealogies/${gid}/admins`, {
+  method: 'POST', token: adminUser, body: { user_id: collectorId },
+});
+ok('谱管理员不能添加管理员', grantByAdmin.status === 403, JSON.stringify(grantByAdmin.data));
+const ownerGrant = await api(`/genealogies/${gid}/admins`, {
+  method: 'POST', token: owner, body: { user_id: bId },
+});
+ok('主事人仍能添加管理员', ownerGrant.status === 200, JSON.stringify(ownerGrant.data));
 
 console.log(`\n结果：通过 ${pass}，失败 ${fail}`);
 process.exitCode = fail ? 1 : 0;

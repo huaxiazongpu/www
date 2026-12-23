@@ -53,8 +53,8 @@ import { store, dismissToast, confirmState, answerConfirm } from './store.js';
 import { authApi, getToken, setToken } from './api/index.js';
 
 const route = useRoute();
-const isWide = computed(() => route.path.startsWith('/view/su/'));
-const isNarrow = computed(() => route.path.startsWith('/view/person/') || route.path === '/about');
+const isWide = computed(() => route.path.startsWith('/view/su/') || route.path.startsWith('/view/person/'));
+const isNarrow = computed(() => route.path === '/about');
 const isAuthPage = computed(() => route.path === '/login' || route.path === '/register');
 
 onMounted(async () => {

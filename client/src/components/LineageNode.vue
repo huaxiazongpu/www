@@ -17,10 +17,10 @@
           <span v-if="node.rank">{{ node.rank }}</span>
           <span v-if="node.spouse">{{ node.spouse }}</span>
           <router-link v-if="!editable && node.child_count > 0 && !hasVisibleChildren" class="tree-more"
-            :to="{ path: '/view/tree/' + genealogyId, query: { root: node.id, depth: '3' } }">
+            :to="expandTo">
             展开此支 ›
           </router-link>
-          <router-link v-if="editable" class="tree-more" :to="'/persons/' + node.id">编辑 ›</router-link>
+          <router-link v-if="editable" class="tree-more" :to="'/persons/' + node.id">打开 ›</router-link>
         </div>
       </div>
     </div>
@@ -34,10 +34,15 @@
 import { ref, computed } from 'vue';
 const props = defineProps({
   node: { type: Object, required: true },
-  genealogyId: { type: String, required: true },
+  genealogyId: { type: String, default: '' },
   editable: { type: Boolean, default: false },
 });
 const collapsed = ref(false);
 const hasVisibleChildren = computed(() => !!(props.node.children && props.node.children.length));
 const personPath = computed(() => (props.editable ? '/persons/' : '/view/person/') + props.node.id);
+const expandTo = computed(() => (
+  props.genealogyId
+    ? { path: '/view/tree/' + props.genealogyId, query: { root: props.node.id, depth: '3' } }
+    : { path: '/view/person/' + props.node.id, query: { kin: 'descendants', chart: 'tree' }, hash: '#lineage' }
+));
 </script>

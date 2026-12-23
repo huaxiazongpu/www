@@ -4,7 +4,7 @@
       <h1>录入人物</h1>
       <p class="sub">先录基本信息。如果已经知道父亲，可以在这里一并挂上；也可以保存后再到人物页添加子女。</p>
       <div v-if="error" class="alert">{{ error }}</div>
-      <form @submit.prevent="submit">
+      <form v-if="canEnter" @submit.prevent="submit">
         <div class="form-grid">
           <div class="field"><label>姓名 *</label><input v-model="form.name" /></div>
           <div class="field"><label>字/号</label><input v-model="form.aliasText" placeholder="多个用逗号隔开" /></div>
@@ -32,6 +32,7 @@
         <button class="btn" type="submit" :disabled="busy">{{ busy ? '保存中…' : '保存人物' }}</button>
         <router-link :to="'/genealogies/' + gid" class="btn ghost">取消</router-link>
       </form>
+      <router-link v-else :to="'/genealogies/' + gid" class="btn ghost">返回谱书</router-link>
     </div>
   </div>
 </template>
@@ -60,9 +61,16 @@ const form = reactive({
 });
 const busy = ref(false);
 const error = ref('');
+const canEnter = ref(true);
 
 onMounted(async () => {
   try {
+    const gr = await genealogyApi.get(gid);
+    if (!gr.genealogy?.permissions?.can_enter) {
+      canEnter.value = false;
+      error.value = '你还不能在这部谱里录入人物。请先申请加入，等谱管理员同意。';
+      return;
+    }
     persons.value = (await genealogyApi.persons(gid)).persons || [];
   } catch (err) {
     error.value = err.message;

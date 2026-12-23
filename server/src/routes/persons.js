@@ -2,7 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Person, Genealogy, Relation, Source, ClaimRequest, Comment } from '../models/index.js';
 import { requireAuth } from '../middleware/auth.js';
-import { canManage, canView, canEditPerson, canReachPerson, buildFatherMap } from '../utils/permissions.js';
+import {
+  canManage, canView, canEditPerson, canReachPerson, buildFatherMap,
+  canEnterPerson, canDeletePerson, isPersonCreator, genealogyAccess,
+} from '../utils/permissions.js';
 import { writeAudit } from '../utils/audit.js';
 import { newClaimId, newCommentId, newPersonId, newStandalonePersonId } from '../utils/ids.js';
 import { wouldCycle, setFatherRelation, clearFatherRelation } from '../utils/relations.js';
@@ -114,7 +117,15 @@ function requireGenealogy(ctx, res) {
 
 function canEditRelations(user, ctx) {
   if (ctx.standalone) return canEditStandalone(user, ctx.p);
-  return canReachPerson(user, ctx.g, ctx.p.id, ctx.fatherMap) || canManage(user, ctx.g);
+  if (canEditPerson(user, ctx.g, ctx.p, ctx.fatherMap)) return true;
+  return canReachPerson(user, ctx.g, ctx.p.id, ctx.fatherMap);
+}
+
+async function ensureContributor(g, userId) {
+  if (!g || !userId) return;
+  if ((g.contributors || []).includes(userId)) return;
+  g.contributors = [...new Set([...(g.contributors || []), userId])];
+  await g.save();
 }
 
 function commentOut(c) {
@@ -167,8 +178,8 @@ router.post('/', requireAuth, async (req, res, next) => {
     if (applied.data.genealogy_id) {
       const g = await Genealogy.findOne({ id: applied.data.genealogy_id });
       if (!g) return res.status(400).json({ code: 'BAD_INPUT', message: '谱书不存在' });
-      if (!canManage(req.user, g)) {
-        return res.status(403).json({ code: 'FORBIDDEN', message: '只有这部谱的主事人能把人物挂进去' });
+      if (!canEnterPerson(req.user, g)) {
+        return res.status(403).json({ code: 'FORBIDDEN', message: '只有本谱成员、主事人或管理员能把人物挂进去' });
       }
       genealogyId = g.id;
       id = await newPersonId(g.id);
@@ -187,6 +198,10 @@ router.post('/', requireAuth, async (req, res, next) => {
       visibility: rest.visibility || 'private',
       contributors: [me],
     });
+    if (genealogyId) {
+      const g = await Genealogy.findOne({ id: genealogyId });
+      await ensureContributor(g, me);
+    }
     await writeAudit(req, 'person.create', 'person', id, null, doc.toObject());
     res.status(201).json({ code: 'OK', person: doc });
   } catch (err) {
@@ -209,7 +224,23 @@ router.get('/:id', requireAuth, async (req, res, next) => {
     const sources = await Source.find({ person_id: p.id }).lean();
     const relations = await Relation.find({ $or: [{ from: p.id }, { to: p.id }] }).lean();
     const comments = await Comment.find({ person_id: p.id }).sort({ created_at: -1 }).lean();
-    res.json({ code: 'OK', person: p, sources, relations, comments: comments.map(commentOut) });
+    const canEdit = standalone
+      ? canEditStandalone(req.user, p)
+      : canEditPerson(req.user, g, p, ctx.fatherMap);
+    const canDelete = standalone
+      ? canEditStandalone(req.user, p)
+      : canDeletePerson(req.user, g, p, ctx.fatherMap);
+    res.json({
+      code: 'OK',
+      person: p,
+      sources,
+      relations,
+      comments: comments.map(commentOut),
+      can_edit: canEdit,
+      can_delete: canDelete,
+      can_edit_relations: canEditRelations(req.user, ctx),
+      permissions: g ? genealogyAccess(req.user, g) : null,
+    });
   } catch (err) {
     next(err);
   }
@@ -255,8 +286,8 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
       if (!canEditStandalone(req.user, p)) {
         return res.status(403).json({ code: 'FORBIDDEN', message: '无权删除这条人物' });
       }
-    } else if (!canReachPerson(req.user, g, p.id, fatherMap)) {
-      return res.status(403).json({ code: 'FORBIDDEN', message: '无权删除这条人物（不在你管辖的分支内）' });
+    } else if (!canDeletePerson(req.user, g, p, fatherMap)) {
+      return res.status(403).json({ code: 'FORBIDDEN', message: '无权删除这条人物' });
     }
     const before = p.toObject();
     const rels = await Relation.find({ $or: [{ from: p.id }, { to: p.id }] }).lean();
@@ -310,8 +341,8 @@ router.post('/:id/genealogy', requireAuth, async (req, res, next) => {
     }
     const g = await Genealogy.findOne({ id: parsed.data.genealogy_id });
     if (!g) return res.status(404).json({ code: 'NOT_FOUND', message: '谱书不存在' });
-    if (!canManage(req.user, g)) {
-      return res.status(403).json({ code: 'FORBIDDEN', message: '只有这部谱的主事人能把人物挂进去' });
+    if (!canEnterPerson(req.user, g)) {
+      return res.status(403).json({ code: 'FORBIDDEN', message: '只有本谱成员、主事人或管理员能把人物挂进去' });
     }
     if (p.genealogy_id && p.genealogy_id !== g.id) {
       return res.status(400).json({ code: 'BAD_INPUT', message: '这条人物已经挂在另一部谱里' });
@@ -323,6 +354,7 @@ router.post('/:id/genealogy', requireAuth, async (req, res, next) => {
       p.visibility = 'public';
     }
     await p.save();
+    await ensureContributor(g, uid(req));
     await Relation.updateMany(
       { $or: [{ from: p.id }, { to: p.id }] },
       { $set: { genealogy_id: g.id } }
@@ -357,7 +389,9 @@ router.post('/:id/father', requireAuth, async (req, res, next) => {
     if (String(father.genealogy_id || '') !== String(p.genealogy_id || '')) {
       return res.status(400).json({ code: 'BAD_INPUT', message: '两人还不在同一部谱里，先挂到同一部谱再连父子' });
     }
-    if (!standalone && !canManage(req.user, g) && !canReachPerson(req.user, g, fatherId, fatherMap)) {
+    if (!standalone && !canManage(req.user, g) && !isPersonCreator(req.user, p)
+      && String(p.claimed_by || '') !== uid(req)
+      && !canReachPerson(req.user, g, fatherId, fatherMap)) {
       return res.status(403).json({ code: 'FORBIDDEN', message: '这位父亲不在你管辖的分支内' });
     }
     if (standalone && !canViewStandalone(req.user, father) && String(father.owner_id || '') !== uid(req)) {
@@ -417,6 +451,7 @@ router.post('/:id/children', requireAuth, async (req, res, next) => {
       visibility: 'private',
       contributors: [uid(req)],
     });
+    if (!standalone) await ensureContributor(g, uid(req));
     await setFatherRelation(p.genealogy_id || '', child.id, p.id);
     await writeAudit(req, 'person.add_child', 'person', p.id, null, {
       child_id: child.id, child: child.toObject(),

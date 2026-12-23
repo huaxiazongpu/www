@@ -8,18 +8,18 @@
         <h1>{{ g.name }}</h1>
       </div>
       <div class="head-actions">
-        <button v-if="g.status === 'draft'" class="btn" @click="publish">发布这部谱</button>
-        <button v-else class="btn ghost" @click="publish">更新此谱</button>
-        <router-link :to="'/genealogies/' + g.id + '/persons/new'" class="btn ghost">录入人物</router-link>
-        <router-link :to="'/genealogies/' + g.id + '/admins'" class="btn ghost">权限管理</router-link>
+        <button v-if="canPublish && g.status === 'draft'" class="btn" @click="publish">发布这部谱</button>
+        <button v-else-if="canPublish" class="btn ghost" @click="publish">更新此谱</button>
+        <router-link v-if="canEnter" :to="'/genealogies/' + g.id + '/persons/new'" class="btn ghost">录入人物</router-link>
+        <router-link v-if="canManage || perms.role === 'branch_admin'" :to="'/genealogies/' + g.id + '/admins'" class="btn ghost">权限管理</router-link>
       </div>
     </div>
 
     <div class="card pad">
       <h2 class="section-title">谱书信息</h2>
-      <p class="muted">总谱名称和各项说明都可以自己改。保存后如需公开，再点发布或更新。</p>
+      <p class="muted">{{ canEditInfo ? '总谱名称和各项说明都可以自己改。保存后如需公开，再点发布或更新。' : '你在这部谱里是' + roleLabel + '，可以录入人物并修改自己录入的条目。' }}</p>
       <div v-if="infoMsg" class="alert">{{ infoMsg }}</div>
-      <form @submit.prevent="saveInfo">
+      <form v-if="canEditInfo" @submit.prevent="saveInfo">
         <div class="form-grid">
           <div class="field"><label>姓氏 *</label><input v-model="info.surname" /></div>
           <div class="field"><label>总谱名称 *</label><input v-model="info.name" /></div>
@@ -41,10 +41,14 @@
         <p class="muted">状态：{{ g.status === 'published' ? '已发布 · 第 ' + (g.version_no || 1) + ' 版' : '草稿' }}</p>
         <button class="btn" type="submit" :disabled="infoBusy">{{ infoBusy ? '保存中…' : '保存谱书信息' }}</button>
       </form>
+      <div v-else class="muted">
+        <p>{{ g.surname_name }} · {{ g.branch || '未分房支' }} · {{ g.place || '未填地域' }}</p>
+        <p>状态：{{ g.status === 'published' ? '已发布 · 第 ' + (g.version_no || 1) + ' 版' : '草稿' }}</p>
+      </div>
       <div class="join-row">
         <button v-if="!isMember" class="btn ghost" @click="join" :disabled="joinBusy">{{ joinBusy ? '提交中…' : '申请加入此谱' }}</button>
         <span v-else class="tag tag-pub">已加入</span>
-        <span class="muted">加入需谱管理员同意。认领某个人物也会自动成为本谱成员。</span>
+        <span class="muted">加入需谱管理员同意。加入后可以录入人物，并修改自己录入的条目。认领人物也会自动成为本谱成员。</span>
       </div>
     </div>
 
@@ -58,7 +62,7 @@
             <td>{{ (p.alias || []).join('、') || '—' }}</td>
             <td>{{ years(p) }}</td>
             <td><span class="tag" :class="p.status === 'published' ? 'tag-pub' : 'tag-draft'">{{ p.status === 'published' ? '已发布' : '草稿' }}</span></td>
-            <td><router-link :to="'/persons/' + p.id">编辑</router-link></td>
+            <td><router-link :to="'/persons/' + p.id">{{ p.can_edit ? '编辑' : '查看' }}</router-link></td>
           </tr>
         </tbody>
       </table>
@@ -101,6 +105,18 @@ const isMember = computed(() => {
   const me = store.user?.id;
   return !!me && (g.value?.contributors || []).some((id) => String(id) === String(me));
 });
+const perms = computed(() => g.value?.permissions || {});
+const canManage = computed(() => !!perms.value.can_manage);
+const canPublish = computed(() => !!perms.value.can_publish);
+const canEnter = computed(() => !!perms.value.can_enter);
+const canEditInfo = computed(() => !!perms.value.can_edit_info);
+const roleLabel = computed(() => ({
+  owner: '主事人',
+  admin: '谱管理员',
+  branch_admin: '分支管理员',
+  contributor: '录入人',
+  viewer: '访客',
+}[perms.value.role] || '成员'));
 
 async function load() {
   try {

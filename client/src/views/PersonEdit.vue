@@ -6,7 +6,7 @@
       <div class="page-head" style="margin-bottom: 8px">
         <div>
           <router-link to="/people" class="back">← 我的人物</router-link>
-          <h1>编辑人物 · {{ person.name }}</h1>
+          <h1>{{ canEdit ? '编辑人物' : '查看人物' }} · {{ person.name }}</h1>
         </div>
         <div class="head-actions">
           <button v-if="!genealogyId" class="btn" @click="publish">{{ person.status === 'published' ? '更新到前台' : '发布人物' }}</button>
@@ -15,6 +15,7 @@
       </div>
       <p v-if="genealogyId" class="sub">所属谱书：<router-link :to="'/genealogies/' + genealogyId">{{ genealogyName }}</router-link></p>
       <p v-else class="sub">这是一份独立人物档案。本人、祖先、族人都可以由你来写，也可以直接连父亲和子女。</p>
+      <p v-if="genealogyId && !canEdit" class="muted">你只能修改自己录入或认领的人物。这条由别人维护。</p>
       <div class="pid-row">
         <span class="muted">人物 ID（PID）：</span>
         <code class="copy-id" :class="{ copied: copiedPid }" @click="copyPid">{{ person.id }}</code>
@@ -34,6 +35,7 @@
       </div>
 
       <form @submit.prevent="save">
+        <fieldset :disabled="!canEdit" class="plain-fieldset">
         <div class="form-grid">
           <div class="field">
             <label>这份档案写的是谁</label>
@@ -56,7 +58,8 @@
         <div class="field"><label>自传 · 自述</label><textarea v-model="form.memoir" rows="4" placeholder="第一人称自述，可后补"></textarea></div>
         <MediaEditor v-model="photos" kind="photo" title="人物照片" add-label="添加照片" hint="照片地址、标题和说明都可以手写，也可以从本机上传。上传后按姓存进 uploads 目录。" :surname="surname" />
         <MediaEditor v-model="videos" kind="video" title="人物影像" add-label="添加视频" hint="视频地址、封面、标题和说明都可以手写，也可以从本机上传。上传后按姓存进 uploads 目录。" :surname="surname" />
-        <button class="btn" type="submit" :disabled="busy">保存修改</button>
+        </fieldset>
+        <button v-if="canEdit" class="btn" type="submit" :disabled="busy">保存修改</button>
       </form>
 
       <div v-if="!genealogyId" class="divider"></div>
@@ -76,6 +79,7 @@
 
       <h3>父亲</h3>
       <p class="muted">当前：{{ fatherName || '未设置' }}</p>
+      <template v-if="canEditRelations">
       <PersonPicker
         v-model="fatherId"
         :persons="fatherCandidates"
@@ -86,6 +90,7 @@
         <button class="btn" @click="setFather" :disabled="!fatherId">设置父亲</button>
         <button v-if="fatherId" class="btn ghost" @click="clearFather">清除</button>
       </div>
+      </template>
 
       <div class="divider"></div>
 
@@ -94,12 +99,12 @@
       <ul v-if="children.length" class="rel-list">
         <li v-for="c in children" :key="c.id">
           <router-link :to="'/persons/' + c.id">{{ c.name }}</router-link>
-          <button class="btn ghost" @click="removeChild(c)">移除</button>
+          <button v-if="canEditRelations" class="btn ghost" @click="removeChild(c)">移除</button>
         </li>
       </ul>
       <p v-else class="muted">还没有登记子女。</p>
 
-      <div class="child-create">
+      <div v-if="canEditRelations" class="child-create">
         <h4>添加子女</h4>
         <p class="muted">直接写出下一代。保存后会自动挂上父子关系，可继续点进子女页往下加。</p>
         <div class="form-grid">
@@ -113,6 +118,7 @@
         </button>
       </div>
 
+      <template v-if="canEditRelations">
       <p class="muted" style="margin-top:16px">或者把已有的人挂到这人名下：</p>
       <PersonPicker
         v-model="childId"
@@ -123,6 +129,7 @@
       <div class="inline-form">
         <button class="btn" @click="setChild" :disabled="!childId">设置子女</button>
       </div>
+      </template>
 
       <div class="divider"></div>
 
@@ -149,7 +156,7 @@
       </button>
 
       <div class="divider"></div>
-      <button class="btn danger" @click="remove">删除这条人物</button>
+      <button v-if="canDelete" class="btn danger" @click="remove">删除这条人物</button>
     </div>
   </div>
 </template>
@@ -199,6 +206,9 @@ async function copyPid() {
   setTimeout(() => { copiedPid.value = false; }, 1500);
 }
 const genealogyId = computed(() => person.value?.genealogy_id || '');
+const canEdit = ref(true);
+const canDelete = ref(true);
+const canEditRelations = ref(true);
 // 父亲候选排除自己与全部后代（设为父亲会成环）
 const fatherCandidates = computed(() =>
   candidates.value.filter((p) => p.id !== pid && !descendantIds.value.has(p.id))
@@ -220,6 +230,9 @@ async function load() {
   try {
     const r = await personApi.get(pid);
     person.value = r.person;
+    canEdit.value = r.can_edit !== false;
+    canDelete.value = r.can_delete !== false;
+    canEditRelations.value = r.can_edit_relations !== false;
     Object.assign(form, {
       kind: r.person.kind || 'relative',
       name: r.person.name,

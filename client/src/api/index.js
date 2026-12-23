@@ -133,6 +133,13 @@ export const publicApi = {
     return request(`/public/genealogies/${encodeURIComponent(id)}/lineage` + (s ? '?' + s : ''));
   },
   person: (id) => request(`/public/persons/${encodeURIComponent(id)}`),
+  personLineage: (id, opts = {}) => {
+    const qs = new URLSearchParams();
+    if (opts.view) qs.set('view', opts.view);
+    if (opts.depth) qs.set('depth', String(opts.depth));
+    const s = qs.toString();
+    return request(`/public/persons/${encodeURIComponent(id)}/lineage` + (s ? '?' + s : ''));
+  },
   people: () => request('/public/persons'),
   search: (q) => request('/public/search?q=' + encodeURIComponent(q)),
   halls: () => request('/public/halls'),

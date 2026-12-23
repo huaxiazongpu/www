@@ -12,15 +12,15 @@
       <div class="divider"></div>
 
       <h3>谱管理员</h3>
-      <p class="muted">可管理整部谱的人物与发布，但不能增删管理员。</p>
+      <p class="muted">可管理整部谱的人物与发布，但不能增删管理员。只有主事人能添加管理员；录入人物不会自动成为管理员。</p>
       <ul class="rel-list">
         <li v-for="a in admins" :key="a.user_id">
           <span>{{ a.name }}</span>
-          <button class="btn ghost" @click="removeAdmin(a)">移除</button>
+          <button v-if="canGrant" class="btn ghost" @click="removeAdmin(a)">移除</button>
         </li>
       </ul>
       <p v-if="!admins.length" class="muted">还没有谱管理员。</p>
-      <div class="inline-form">
+      <div v-if="canGrant" class="inline-form">
         <input v-model="adminQuery" placeholder="搜用户名或昵称" @input="search('admin')" />
         <select v-model="adminPick">
           <option value="">选择用户</option>
@@ -36,27 +36,29 @@
       <ul class="rel-list">
         <li v-for="b in branchAdmins" :key="b.user_id">
           <span>{{ b.name }} → 管辖 {{ b.root_name }}（{{ b.root_person_id }}）<em v-if="b.note">：{{ b.note }}</em></span>
-          <button class="btn ghost" @click="removeBranchAdmin(b)">移除</button>
+          <button v-if="canGrant" class="btn ghost" @click="removeBranchAdmin(b)">移除</button>
         </li>
       </ul>
       <p v-if="!branchAdmins.length" class="muted">还没有分支管理员。</p>
-      <div class="inline-form">
-        <input v-model="branchQuery" placeholder="搜用户名或昵称" @input="search('branch')" />
-        <select v-model="branchPick">
-          <option value="">选择用户</option>
-          <option v-for="u in branchResults" :key="u.id" :value="u.id">{{ u.display_name }}（{{ u.username }}）</option>
-        </select>
-      </div>
-      <div class="inline-form">
-        <PersonPicker
-          v-model="branchRoot"
-          :persons="persons"
-          :genealogy-id="gid"
-          empty-label="选择管辖的起始人物"
-        />
-        <input v-model="branchNote" placeholder="备注（可选）" />
-      </div>
-      <button class="btn" :disabled="!branchPick || !branchRoot" @click="addBranchAdmin">设置分支管理员</button>
+      <template v-if="canGrant">
+        <div class="inline-form">
+          <input v-model="branchQuery" placeholder="搜用户名或昵称" @input="search('branch')" />
+          <select v-model="branchPick">
+            <option value="">选择用户</option>
+            <option v-for="u in branchResults" :key="u.id" :value="u.id">{{ u.display_name }}（{{ u.username }}）</option>
+          </select>
+        </div>
+        <div class="inline-form">
+          <PersonPicker
+            v-model="branchRoot"
+            :persons="persons"
+            :genealogy-id="gid"
+            empty-label="选择管辖的起始人物"
+          />
+          <input v-model="branchNote" placeholder="备注（可选）" />
+        </div>
+        <button class="btn" :disabled="!branchPick || !branchRoot" @click="addBranchAdmin">设置分支管理员</button>
+      </template>
 
       <div class="divider"></div>
 
@@ -97,6 +99,7 @@ const admins = ref([]);
 const branchAdmins = ref([]);
 const persons = ref([]);
 const claims = ref([]);
+const canGrant = ref(false);
 const loading = ref(true);
 const error = ref('');
 
@@ -126,6 +129,7 @@ async function load() {
       genealogyApi.persons(gid), claimApi.forGenealogy(gid),
     ]);
     gName.value = gr.genealogy.name;
+    canGrant.value = !!gr.genealogy.permissions?.can_grant;
     owner.value = ar.owner || {};
     admins.value = ar.admins || [];
     branchAdmins.value = ar.branch_admins || [];

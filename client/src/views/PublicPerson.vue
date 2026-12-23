@@ -45,8 +45,36 @@
         <a href="#media">照片与影像</a>
         <a href="#comments">他人评价</a>
         <a href="#relations">亲属关系</a>
+        <a href="#lineage">世系图</a>
         <a href="#sources">来源</a>
       </nav>
+
+      <section class="card pad person-lineage" id="lineage">
+        <div class="person-lineage-head">
+          <h2 class="section-title">{{ lineageTitle }}</h2>
+          <div class="style-switch">
+            <button type="button" :class="{ on: chartMode === 'su' }" @click="setChart('su')">苏式图</button>
+            <button type="button" :class="{ on: chartMode === 'tree' }" @click="setChart('tree')">树型图</button>
+          </div>
+        </div>
+        <div v-if="lineageLoading" class="su-empty">世系加载中…</div>
+        <div v-else-if="lineageError" class="alert">{{ lineageError }}</div>
+        <div v-else-if="chartMode === 'tree' && lineage.length" class="tree">
+          <ul>
+            <LineageNode v-for="n in lineage" :key="n.id" :node="n" :genealogy-id="genealogy ? genealogy.id : ''" />
+          </ul>
+        </div>
+        <template v-else-if="chartMode === 'su' && lineage.length">
+          <div class="sheet-scroll">
+            <div class="su-sheet">
+              <div class="su-frame" v-html="suHtml"></div>
+              <div class="su-foot">{{ suFooter }}</div>
+            </div>
+          </div>
+        </template>
+        <p v-else class="su-empty">{{ lineageEmpty }}</p>
+        <p v-if="!lineageLoading && !lineageError && lineageHint" class="small muted" style="margin:10px 0 0">{{ lineageHint }}</p>
+      </section>
 
       <div class="cols">
         <div>
@@ -130,6 +158,22 @@
         </div>
 
         <aside class="card pad" id="sources">
+          <h2 class="section-title">世系图</h2>
+          <div class="person-kin">
+            <button type="button" :class="{ on: kinView === 'descendants' }" @click="setKin('descendants')">
+              子孙关系
+              <span class="kin-note">查看此人往下的子女后裔</span>
+            </button>
+            <button type="button" :class="{ on: kinView === 'ancestors' }" @click="setKin('ancestors')">
+              父亲祖辈
+              <span class="kin-note">查看此人的父亲与上辈</span>
+            </button>
+          </div>
+          <div class="style-switch" style="margin-bottom:16px">
+            <button type="button" :class="{ on: chartMode === 'su' }" @click="setChart('su')">苏式图</button>
+            <button type="button" :class="{ on: chartMode === 'tree' }" @click="setChart('tree')">树型图</button>
+          </div>
+          <hr class="aside-sep">
           <h2 class="section-title">来源出处</h2>
           <div v-if="person.sources && person.sources.length">
             <div class="source-item" v-for="(s, i) in person.sources" :key="i">
@@ -174,11 +218,14 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { publicApi, personApi } from '../api/index.js';
 import { store, notify } from '../store.js';
+import LineageNode from '../components/LineageNode.vue';
+import { renderSu } from '../utils/suRender.js';
 
 const route = useRoute();
+const router = useRouter();
 const person = ref(null);
 const genealogy = ref(null);
 const father = ref(null);
@@ -191,6 +238,12 @@ const error = ref('');
 const preview = ref('');
 const commentBusy = ref(false);
 const commentForm = reactive({ text: '', relation: '', source: '' });
+const kinView = ref(route.query.kin === 'ancestors' ? 'ancestors' : 'descendants');
+const chartMode = ref(route.query.chart === 'tree' ? 'tree' : 'su');
+const lineage = ref([]);
+const lineageLoading = ref(false);
+const lineageError = ref('');
+const lineageTotal = ref(0);
 
 const photos = computed(() => (person.value?.media || []).filter((m) => m.type !== 'video'));
 const videos = computed(() => (person.value?.media || []).filter((m) => m.type === 'video'));
@@ -242,6 +295,28 @@ const relationRows = computed(() => {
   });
   return rows;
 });
+const lineageTitle = computed(() => {
+  const name = person.value?.name || '此人';
+  return kinView.value === 'ancestors' ? name + ' · 父亲祖辈' : name + ' · 子孙关系';
+});
+const lineageEmpty = computed(() => (
+  kinView.value === 'ancestors' ? '暂无父亲祖辈记录。' : '暂无子孙关系记录。'
+));
+const lineageHint = computed(() => {
+  if (!lineage.value.length) return '';
+  if (kinView.value === 'ancestors' && lineageTotal.value <= 1) return '尚未录入父亲，图中先显示本人。';
+  if (kinView.value === 'descendants' && lineageTotal.value <= 1) return '尚未录入子女，图中先显示本人。';
+  return '共 ' + lineageTotal.value + ' 人。点姓名可打开对应人物页。';
+});
+const su = computed(() => renderSu({
+  lineage: lineage.value,
+  rootId: lineage.value[0]?.id || '',
+  maxDepth: kinView.value === 'ancestors' ? 12 : 8,
+  title: lineageTitle.value,
+  personHref: (id) => '/view/person/' + encodeURIComponent(id),
+}));
+const suHtml = computed(() => su.value.html);
+const suFooter = computed(() => su.value.footer);
 
 function splitParas(text) {
   return String(text || '').split(/\n+/).map((s) => s.trim()).filter(Boolean);
@@ -277,10 +352,52 @@ function siblingLabel(s) {
   return '兄弟';
 }
 
+function chartQuery(extra = {}) {
+  return { ...route.query, kin: kinView.value, chart: chartMode.value, ...extra };
+}
+
+function setKin(view) {
+  if (kinView.value === view) {
+    const el = document.getElementById('lineage');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  kinView.value = view;
+  router.replace({ query: chartQuery(), hash: '#lineage' });
+  loadLineage();
+}
+
+function setChart(mode) {
+  if (chartMode.value === mode) return;
+  const needReload = kinView.value === 'descendants';
+  chartMode.value = mode;
+  router.replace({ query: chartQuery() });
+  if (needReload) loadLineage();
+}
+
+async function loadLineage() {
+  if (!route.params.id) return;
+  lineageLoading.value = true;
+  lineageError.value = '';
+  try {
+    const depth = kinView.value === 'ancestors' ? 12 : (chartMode.value === 'su' ? 8 : 4);
+    const d = await publicApi.personLineage(route.params.id, { view: kinView.value, depth });
+    lineage.value = d.lineage || [];
+    lineageTotal.value = d.total || 0;
+  } catch (e) {
+    lineage.value = [];
+    lineageError.value = e.message || '世系加载失败';
+  } finally {
+    lineageLoading.value = false;
+  }
+}
+
 async function load() {
   loading.value = true;
   error.value = '';
   preview.value = '';
+  kinView.value = route.query.kin === 'ancestors' ? 'ancestors' : 'descendants';
+  chartMode.value = route.query.chart === 'tree' ? 'tree' : 'su';
   try {
     const d = await publicApi.person(route.params.id);
     person.value = d.person;
@@ -291,8 +408,10 @@ async function load() {
     grandchildren.value = d.grandchildren || [];
     comments.value = d.comments || [];
     setPersonTitle();
+    await loadLineage();
   } catch (e) {
     person.value = null;
+    lineage.value = [];
     error.value = e.message || '加载失败';
   } finally {
     loading.value = false;
@@ -314,6 +433,15 @@ onMounted(() => {
 });
 onUnmounted(() => document.removeEventListener('keydown', onKey));
 watch(() => route.params.id, load);
+watch(() => [route.query.kin, route.query.chart], () => {
+  const nextKin = route.query.kin === 'ancestors' ? 'ancestors' : 'descendants';
+  const nextChart = route.query.chart === 'tree' ? 'tree' : 'su';
+  if (nextKin === kinView.value && nextChart === chartMode.value) return;
+  const needReload = nextKin !== kinView.value || (kinView.value === 'descendants' && nextChart !== chartMode.value);
+  kinView.value = nextKin;
+  chartMode.value = nextChart;
+  if (!loading.value && needReload) loadLineage();
+});
 watch(() => route.fullPath, () => { if (!loading.value) setPersonTitle(); });
 
 async function addComment() {

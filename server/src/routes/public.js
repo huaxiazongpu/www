@@ -92,6 +92,41 @@ async function publicGenealogyIds() {
   return gs.map((g) => g.id);
 }
 
+// 公开人物：已发布且公开；挂谱的还须所属谱已公开
+async function publicPersonsByIds(ids) {
+  const uniq = [...new Set((ids || []).filter(Boolean))];
+  if (!uniq.length) return [];
+  const docs = await Person.find({ id: { $in: uniq }, ...PUB_P }).lean();
+  const gids = [...new Set(docs.map((p) => p.genealogy_id).filter(Boolean))];
+  const open = new Set(
+    gids.length
+      ? (await Genealogy.find({ id: { $in: gids }, ...PUB_G }).select('id').lean()).map((g) => g.id)
+      : []
+  );
+  return docs.filter((p) => !p.genealogy_id || open.has(p.genealogy_id));
+}
+
+async function loadPublicPerson(id) {
+  const [p] = await publicPersonsByIds([id]);
+  return p || null;
+}
+
+function clampDepth(raw, fallback) {
+  let depth = parseInt(raw, 10);
+  if (!Number.isFinite(depth)) depth = fallback;
+  return Math.max(1, Math.min(depth, 12));
+}
+
+function lineageNode(p, level, kids, childCount, depth) {
+  return {
+    ...pOut(p),
+    gen: level,
+    child_count: childCount,
+    has_more: childCount > 0 && level >= depth,
+    children: kids,
+  };
+}
+
 async function surnameNameMap() {
   const surnames = await Surname.find({}).select('id name').lean();
   return Object.fromEntries(surnames.map((s) => [s.id, s.name]));
@@ -293,6 +328,102 @@ router.get('/persons', async (_req, res, next) => {
           has_video: videos.length > 0,
         };
       }),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ---------- 人物世系（子孙 / 父亲祖辈，独立人物与谱中人物都可用） ----------
+router.get('/persons/:id/lineage', async (req, res, next) => {
+  try {
+    const root = await loadPublicPerson(req.params.id);
+    if (!root) return res.status(404).json({ code: 'NOT_FOUND', message: '人物不存在或未公开' });
+
+    const view = req.query.view === 'ancestors' ? 'ancestors' : 'descendants';
+    const depth = clampDepth(req.query.depth, view === 'ancestors' ? 12 : 8);
+    let genealogy = null;
+    if (root.genealogy_id) {
+      genealogy = await Genealogy.findOne({ id: root.genealogy_id, ...PUB_G }).lean();
+    }
+
+    let lineage = [];
+    let total = 1;
+
+    if (view === 'ancestors') {
+      const chain = [root];
+      const seen = new Set([root.id]);
+      let cur = root;
+      while (chain.length < depth) {
+        const rel = await Relation.findOne({ from: cur.id, type: 'father' }).lean();
+        if (!rel) break;
+        const father = await loadPublicPerson(rel.to);
+        if (!father || seen.has(father.id)) break;
+        seen.add(father.id);
+        chain.unshift(father);
+        cur = father;
+      }
+      total = chain.length;
+      let node = null;
+      for (let i = chain.length - 1; i >= 0; i -= 1) {
+        const kids = node ? [node] : [];
+        node = lineageNode(chain[i], i + 1, kids, kids.length, depth);
+      }
+      lineage = node ? [node] : [];
+    } else {
+      const byId = { [root.id]: root };
+      const childrenOf = {};
+      let frontier = [root.id];
+      for (let level = 1; level < depth && frontier.length; level += 1) {
+        const rels = await Relation.find({ type: 'son', from: { $in: frontier } }).lean();
+        const kids = await publicPersonsByIds(rels.map((r) => r.to));
+        const kidMap = Object.fromEntries(kids.map((k) => [k.id, k]));
+        const next = [];
+        for (const r of rels) {
+          const child = kidMap[r.to];
+          if (!child || byId[child.id]) continue;
+          byId[child.id] = child;
+          (childrenOf[r.from] ||= []).push(child.id);
+          next.push(child.id);
+        }
+        frontier = next;
+      }
+      const leafIds = Object.keys(byId).filter((id) => !(childrenOf[id] || []).length);
+      const extraRels = leafIds.length
+        ? await Relation.find({ type: 'son', from: { $in: leafIds } }).lean()
+        : [];
+      const extraKids = await publicPersonsByIds(extraRels.map((r) => r.to));
+      const extraSet = new Set(extraKids.map((k) => k.id));
+      const extraCount = {};
+      extraRels.forEach((r) => {
+        if (!extraSet.has(r.to)) return;
+        extraCount[r.from] = (extraCount[r.from] || 0) + 1;
+      });
+
+      function build(id, level) {
+        const p = byId[id];
+        if (!p || level > depth) return null;
+        const childIds = (childrenOf[id] || [])
+          .slice()
+          .sort((a, b) => (byId[a]?.rank || '').localeCompare(byId[b]?.rank || '', 'zh'));
+        const kids = childIds.map((cid) => build(cid, level + 1)).filter(Boolean);
+        const childCount = childIds.length || extraCount[id] || 0;
+        return lineageNode(p, level, kids, childCount, depth);
+      }
+
+      lineage = [build(root.id, 1)].filter(Boolean);
+      total = Object.keys(byId).length;
+    }
+
+    res.json({
+      code: 'OK',
+      person: pOut(root),
+      genealogy: genealogy ? gOut(genealogy) : null,
+      view,
+      lineage,
+      viewRoot: pOut(root),
+      depth,
+      total,
     });
   } catch (err) {
     next(err);

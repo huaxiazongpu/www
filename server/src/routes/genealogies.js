@@ -2,7 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { Genealogy, Person, Relation, User, Hall } from '../models/index.js';
 import { requireAuth } from '../middleware/auth.js';
-import { canManage, canView, canGrant, isBranchAdmin, buildFatherMap, canReachPerson } from '../utils/permissions.js';
+import {
+  canManage, canView, canGrant, isBranchAdmin, buildFatherMap, canReachPerson,
+  canEnterPerson, canEditPerson, genealogyAccess, isContributor,
+} from '../utils/permissions.js';
 import { writeAudit } from '../utils/audit.js';
 import { newGenealogyId, newPersonId } from '../utils/ids.js';
 import { resolveSurname } from '../utils/surname.js';
@@ -135,7 +138,9 @@ router.get('/:id', requireAuth, async (req, res, next) => {
     if (!canView(req.user, g)) {
       return res.status(403).json({ code: 'FORBIDDEN', message: '无权查看这部谱' });
     }
-    res.json({ code: 'OK', genealogy: g });
+    const genealogy = g.toObject();
+    genealogy.permissions = genealogyAccess(req.user, g);
+    res.json({ code: 'OK', genealogy });
   } catch (err) {
     next(err);
   }
@@ -211,13 +216,14 @@ router.get('/:id/admins', requireAuth, async (req, res, next) => {
   try {
     const g = await Genealogy.findOne({ id: req.params.id });
     if (!g) return res.status(404).json({ code: 'NOT_FOUND', message: '谱书不存在' });
-    if (!canView(req.user, g)) {
-      return res.status(403).json({ code: 'FORBIDDEN', message: '无权查看这部谱' });
+    if (!canManage(req.user, g) && !isBranchAdmin(req.user, g)) {
+      return res.status(403).json({ code: 'FORBIDDEN', message: '无权查看这部谱的权限设置' });
     }
     const ids = [
+      g.owner_id,
       ...(g.admins || []),
       ...(g.branch_admins || []).map((b) => b.user_id),
-    ];
+    ].filter(Boolean);
     const users = ids.length
       ? await User.find({ id: { $in: ids } }).select('id username display_name role').lean()
       : [];
@@ -420,7 +426,15 @@ router.get('/:id/persons', requireAuth, async (req, res, next) => {
       return res.status(403).json({ code: 'FORBIDDEN', message: '无权查看这部谱' });
     }
     const persons = await Person.find({ genealogy_id: g.id }).sort({ created_at: 1 }).lean();
-    res.json({ code: 'OK', persons });
+    const rels = await Relation.find({ genealogy_id: g.id, type: 'father' }).lean();
+    const fatherMap = buildFatherMap(rels);
+    res.json({
+      code: 'OK',
+      persons: persons.map((p) => ({
+        ...p,
+        can_edit: canEditPerson(req.user, g, p, fatherMap),
+      })),
+    });
   } catch (err) {
     next(err);
   }
@@ -430,8 +444,8 @@ router.post('/:id/persons', requireAuth, async (req, res, next) => {
   try {
     const g = await Genealogy.findOne({ id: req.params.id });
     if (!g) return res.status(404).json({ code: 'NOT_FOUND', message: '谱书不存在' });
-    if (!canManage(req.user, g) && !isBranchAdmin(req.user, g)) {
-      return res.status(403).json({ code: 'FORBIDDEN', message: '只有主事人或分支管理员能录入人物' });
+    if (!canEnterPerson(req.user, g)) {
+      return res.status(403).json({ code: 'FORBIDDEN', message: '只有本谱成员、主事人或管理员能录入人物' });
     }
     const parsed = createPersonSchema.safeParse(req.body);
     if (!parsed.success) return badInput(res, parsed.error);
@@ -446,7 +460,7 @@ router.post('/:id/persons', requireAuth, async (req, res, next) => {
       if (!father) {
         return res.status(400).json({ code: 'BAD_INPUT', message: '父亲不在同一部谱里' });
       }
-      if (!canManage(req.user, g)) {
+      if (!canManage(req.user, g) && isBranchAdmin(req.user, g) && !isContributor(req.user, g)) {
         const rels = await Relation.find({ genealogy_id: g.id }).lean();
         if (!canReachPerson(req.user, g, fatherId, buildFatherMap(rels))) {
           return res.status(403).json({ code: 'FORBIDDEN', message: '这位父亲不在你管辖的分支内' });
@@ -470,6 +484,11 @@ router.post('/:id/persons', requireAuth, async (req, res, next) => {
         return res.status(400).json({ code: 'BAD_INPUT', message: '这样会形成父子环，已拒绝' });
       }
       await setFatherRelation(g.id, id, fatherId);
+    }
+    const me = String(req.user.id || req.user._id);
+    if (!(g.contributors || []).includes(me)) {
+      g.contributors = [...new Set([...(g.contributors || []), me])];
+      await g.save();
     }
     await writeAudit(req, 'person.create', 'person', id, null, {
       ...doc.toObject(), father_id: fatherId || '',
