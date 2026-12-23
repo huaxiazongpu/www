@@ -9,6 +9,7 @@ import {
 import { writeAudit } from '../utils/audit.js';
 import { newGenealogyId, newPersonId } from '../utils/ids.js';
 import { resolveSurname } from '../utils/surname.js';
+import { composePersonName } from '../utils/personName.js';
 import { setFatherRelation, wouldCycle } from '../utils/relations.js';
 import { normalizeMediaList } from '../utils/media.js';
 
@@ -43,7 +44,9 @@ const updateGenealogySchema = genealogyInput.partial();
 
 const personFields = z.object({
   branch: z.string().trim().max(80),
-  name: z.string().trim().min(1, '请填姓名').max(60),
+  surname: z.string().trim().max(20),
+  given_name: z.string().trim().max(40),
+  name: z.string().trim().min(1, '请填名').max(60),
   alias: z.array(z.string().trim().max(40)).max(20),
   gender: z.enum(['male', 'female', 'unknown']),
   birth_year: z.number().int().min(-2000).max(2100).nullable(),
@@ -58,12 +61,13 @@ const personFields = z.object({
   kind: z.enum(['self', 'ancestor', 'relative']),
   father_id: z.string().trim().min(1).max(80),
 });
-const createPersonSchema = personFields.partial({
-  branch: true, alias: true, gender: true, birth_year: true, death_year: true,
+const createPersonInput = personFields.partial({
+  branch: true, surname: true, given_name: true, name: true, alias: true, gender: true, birth_year: true, death_year: true,
   native_place: true, rank: true, spouse: true, bio: true, memoir: true, media: true, visibility: true,
   kind: true, father_id: true,
 });
-const updatePersonSchema = createPersonSchema.partial();
+const createPersonSchema = createPersonInput.refine((d) => d.given_name || d.name, { message: '请填名', path: ['given_name'] });
+const updatePersonSchema = createPersonInput.partial();
 
 function badInput(res, err) {
   return res.status(400).json({
@@ -233,9 +237,12 @@ router.get('/:id/admins', requireAuth, async (req, res, next) => {
     };
     const personIds = (g.branch_admins || []).map((b) => b.root_person_id);
     const roots = personIds.length
-      ? await Person.find({ id: { $in: personIds } }).select('id name').lean()
+      ? await Person.find({ id: { $in: personIds } }).select('id name given_name').lean()
       : [];
-    const rootNameOf = (id) => roots.find((p) => p.id === id)?.name || id;
+    const rootNameOf = (id) => {
+      const p = roots.find((x) => x.id === id);
+      return (p && (p.given_name || p.name)) || id;
+    };
     res.json({
       code: 'OK',
       owner: { id: g.owner_id, name: nameOf(g.owner_id) },
@@ -371,10 +378,12 @@ router.get('/:id/persons/search', requireAuth, async (req, res, next) => {
       if (!scopedIds.size) return res.json({ code: 'OK', persons: [], total: 0, exact: false });
     }
 
-    const fields = 'id genealogy_id name alias gender birth_year death_year native_place rank branch';
+    const fields = 'id genealogy_id surname given_name name alias gender birth_year death_year native_place rank branch';
     const out = (p) => ({
       id: p.id,
       genealogy_id: p.genealogy_id,
+      surname: p.surname || '',
+      given_name: p.given_name || '',
       name: p.name,
       alias: p.alias || [],
       years: [p.birth_year, p.death_year].filter((x) => x != null).join('—') || '',
@@ -394,6 +403,8 @@ router.get('/:id/persons/search', requireAuth, async (req, res, next) => {
     const or = [
       { id: re },
       { name: re },
+      { surname: re },
+      { given_name: re },
       { alias: re },
       { rank: re },
       { native_place: re },
@@ -450,6 +461,9 @@ router.post('/:id/persons', requireAuth, async (req, res, next) => {
     const parsed = createPersonSchema.safeParse(req.body);
     if (!parsed.success) return badInput(res, parsed.error);
     const { father_id: fatherId, ...personData } = parsed.data;
+    const named = composePersonName(personData, g.surname_name || '');
+    if (!named) return res.status(400).json({ code: 'BAD_INPUT', message: '请填姓和名' });
+    Object.assign(personData, named);
     if (personData.media !== undefined) {
       const media = normalizeMediaList(personData.media);
       if (media.error) return res.status(400).json({ code: 'BAD_INPUT', message: media.error });
@@ -539,6 +553,8 @@ router.get('/:id/lineage', requireAuth, async (req, res, next) => {
         .filter(Boolean);
       return {
         id: p.id,
+        surname: p.surname || '',
+        given_name: p.given_name || '',
         name: p.name,
         alias: p.alias,
         years: [p.birth_year, p.death_year].filter(Boolean).join('—') || '',

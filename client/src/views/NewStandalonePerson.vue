@@ -14,7 +14,11 @@
               <option value="relative">其他族人</option>
             </select>
           </div>
-          <div class="field"><label>姓名 *</label><input v-model="form.name" /></div>
+          <PersonNameFields
+            v-model:surname="form.surname"
+            v-model:given-name="form.given_name"
+            hint="姓和名分开填写。挂进谱书后，谱里按名显示。"
+          />
           <div class="field"><label>字/号</label><input v-model="form.aliasText" placeholder="多个用逗号隔开" /></div>
           <div class="field"><label>性别</label><select v-model="form.gender"><option value="male">男</option><option value="female">女</option><option value="unknown">未填</option></select></div>
           <div class="field"><label>行第</label><input v-model="form.rank" placeholder="如 行一" /></div>
@@ -48,16 +52,16 @@ import { personApi, genealogyApi } from '../api/index.js';
 import { notify } from '../store.js';
 import MediaEditor from '../components/MediaEditor.vue';
 import { filledMedia } from '../utils/media.js';
-import { surnameFromName } from '../utils/surname.js';
+import PersonNameFields from '../components/PersonNameFields.vue';
 
 const router = useRouter();
 const genealogies = ref([]);
 const photos = ref([]);
 const videos = ref([]);
-const surname = computed(() => surnameFromName(form.name));
+const surname = computed(() => form.surname);
 const form = reactive({
   kind: 'ancestor',
-  name: '', aliasText: '', gender: 'male', rank: '',
+  surname: '', given_name: '', aliasText: '', gender: 'male', rank: '',
   birth_year: null, death_year: null, native_place: '', spouse: '', bio: '', memoir: '',
   genealogy_id: '',
 });
@@ -74,11 +78,16 @@ onMounted(async () => {
 
 async function submit() {
   error.value = '';
+  if (!form.surname.trim() || !form.given_name.trim()) {
+    error.value = '请分别填写姓和名。';
+    return;
+  }
   busy.value = true;
   try {
     const payload = {
       kind: form.kind,
-      name: form.name,
+      surname: form.surname.trim(),
+      given_name: form.given_name.trim(),
       gender: form.gender,
       alias: form.aliasText.split(/[,，、]/).map((s) => s.trim()).filter(Boolean),
       bio: form.bio,
@@ -90,7 +99,7 @@ async function submit() {
     if (form.genealogy_id) payload.genealogy_id = form.genealogy_id;
     payload.media = [...filledMedia(photos.value, 'photo'), ...filledMedia(videos.value, 'video')];
     const r = await personApi.create(payload);
-    notify('人物「' + payload.name + '」已建档');
+    notify('人物「' + payload.surname + payload.given_name + '」已建档');
     router.push('/persons/' + r.person.id);
   } catch (err) {
     error.value = err.message;

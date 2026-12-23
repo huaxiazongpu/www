@@ -64,6 +64,8 @@ const pOut = (p) => ({
   id: p.id,
   genealogy_id: p.genealogy_id,
   branch: p.branch || '',
+  surname: p.surname || '',
+  given_name: p.given_name || '',
   name: p.name,
   alias: p.alias || [],
   gender: p.gender || 'unknown',
@@ -446,7 +448,7 @@ router.get('/persons/:id', async (req, res, next) => {
     const rels = await Relation.find({ $or: [{ from: p.id }, { to: p.id }] }).lean();
     const relatedIds = [...new Set(rels.flatMap((r) => [r.from, r.to]).filter((id) => id !== p.id))];
     const relatedPub = relatedIds.length
-      ? await Person.find({ id: { $in: relatedIds }, ...PUB_P }).select('id name alias gender birth_year death_year genealogy_id').lean()
+      ? await Person.find({ id: { $in: relatedIds }, ...PUB_P }).select('id name surname given_name alias gender birth_year death_year genealogy_id').lean()
       : [];
     const pubMap = Object.fromEntries(relatedPub.map((x) => [x.id, x]));
     const fatherRel = rels.find((r) => r.type === 'father' && r.from === p.id && pubMap[r.to]);
@@ -459,7 +461,7 @@ router.get('/persons/:id', async (req, res, next) => {
       const sibIds = sibRels.map((r) => r.to);
       if (sibIds.length) {
         siblings = await Person.find({ id: { $in: sibIds }, ...PUB_P })
-          .select('id name alias gender birth_year death_year').lean();
+          .select('id name surname given_name alias gender birth_year death_year').lean();
       }
     }
     let grandchildren = [];
@@ -468,11 +470,13 @@ router.get('/persons/:id', async (req, res, next) => {
       const grandIds = [...new Set(grandRels.map((r) => r.to))];
       if (grandIds.length) {
         grandchildren = await Person.find({ id: { $in: grandIds }, ...PUB_P })
-          .select('id name alias gender birth_year death_year').lean();
+          .select('id name surname given_name alias gender birth_year death_year').lean();
       }
     }
     const relOut = (x) => ({
       id: x.id,
+      surname: x.surname || '',
+      given_name: x.given_name || '',
       name: x.name,
       alias: x.alias || [],
       gender: x.gender || 'unknown',
@@ -558,7 +562,7 @@ router.get('/search', async (req, res, next) => {
       ...PUB_P,
       $and: [
         { $or: [{ genealogy_id: { $in: ids } }, { genealogy_id: '' }, { genealogy_id: { $exists: false } }] },
-        { $or: [{ name: re }, { alias: re }, { native_place: re }, { rank: re }] },
+        { $or: [{ name: re }, { surname: re }, { given_name: re }, { alias: re }, { native_place: re }, { rank: re }] },
       ],
     }).limit(200).lean();
     const gMap = Object.fromEntries(

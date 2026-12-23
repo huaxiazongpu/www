@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import { User, Surname, Genealogy, Person, Relation, Source } from '../src/models/index.js';
 import { toPersonId, newUserId } from '../src/utils/ids.js';
 import { ensureDemoHall } from '../src/utils/ensureDemoHall.js';
+import { splitPersonName } from '../src/utils/personName.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dataDir = path.resolve(here, '../../../demo/data');
@@ -53,18 +54,27 @@ async function main() {
   }));
 
   // 谱书、人物补齐契约字段后再入库；demo 数据本身已是 published/public
+  const surnameNameById = Object.fromEntries(surnames.map((s) => [s.id, s.name || '']));
   const genealogyDocs = genealogies.map((g) => ({
     ...g,
+    surname_name: g.surname_name || surnameNameById[g.surname_id] || '',
     status: g.status || 'published',
     visibility: g.visibility || 'public',
     version_no: g.version_no || 1,
   }));
-  const personDocs = persons.map((p) => ({
-    ...p,
-    status: p.status || 'published',
-    visibility: p.visibility || 'public',
-    version: p.version || 1,
-  }));
+  const surnameOfGenealogy = Object.fromEntries(genealogyDocs.map((g) => [g.id, g.surname_name || '']));
+  const personDocs = persons.map((p) => {
+    const split = splitPersonName(p.name, surnameOfGenealogy[p.genealogy_id] || '');
+    return {
+      ...p,
+      surname: split.surname,
+      given_name: split.given_name,
+      name: split.name,
+      status: p.status || 'published',
+      visibility: p.visibility || 'public',
+      version: p.version || 1,
+    };
+  });
 
   const counts = {
     surnames: await upsertById(Surname, surnames, 'id'),

@@ -61,6 +61,7 @@ import { useRoute } from 'vue-router';
 import { publicApi } from '../api/index.js';
 import LineageNode from '../components/LineageNode.vue';
 import { renderSu, suRootOptions } from '../utils/suRender.js';
+import { mapClanLineage } from '../utils/personName.js';
 
 const props = defineProps({ mode: { type: String, default: 'tree' } });
 const route = useRoute();
@@ -83,7 +84,7 @@ const filteredLineage = computed(() => {
   function filt(nodes) {
     return nodes.map((n) => {
       const kids = filt(n.children || []);
-      const hit = n.name.includes(q) || (n.alias || []).some((a) => a.includes(q));
+      const hit = n.name.includes(q) || (n.full_name || '').includes(q) || (n.alias || []).some((a) => a.includes(q));
       if (hit || kids.length) return { ...n, children: kids };
       return null;
     }).filter(Boolean);
@@ -107,7 +108,7 @@ function reload() {
   publicApi.lineage(gid.value, { root: rootId.value, depth: depth.value })
     .then((d) => {
       genealogy.value = d.genealogy;
-      lineage.value = d.lineage || [];
+      lineage.value = mapClanLineage(d.lineage || []);
       total.value = d.total || 0;
     })
     .catch((e) => { error.value = e.message || '加载世系失败'; })

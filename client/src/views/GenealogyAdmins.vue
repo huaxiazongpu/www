@@ -142,7 +142,10 @@ async function load() {
   }
 }
 
-function personName(id) { return persons.value.find((p) => p.id === id)?.name || id; }
+function personName(id) {
+  const p = persons.value.find((x) => x.id === id);
+  return (p && (p.given_name || p.name)) || id;
+}
 function statusLabel(s) { return { pending: '待处理', approved: '已同意', rejected: '已拒绝' }[s] || s; }
 
 async function addAdmin() {

@@ -8,7 +8,7 @@
     <div v-if="mode === 'list'" class="picker-row">
       <select :value="modelValue" @change="pickFromSelect">
         <option value="">{{ emptyLabel }}</option>
-        <option v-for="p in persons" :key="p.id" :value="p.id">{{ p.name }}（{{ p.id }}）</option>
+        <option v-for="p in persons" :key="p.id" :value="p.id">{{ label(p) }}（{{ p.id }}）</option>
       </select>
     </div>
 
@@ -23,7 +23,7 @@
       <ul v-if="visibleResults.length" class="picker-results">
         <li v-for="p in visibleResults" :key="p.id" :class="{ selected: p.id === modelValue }" @click="choose(p)">
           <span class="pick-main">
-            <strong>{{ p.name }}</strong>
+            <strong>{{ label(p) }}</strong>
             <em v-if="p.alias && p.alias.length">（{{ p.alias.join('、') }}）</em>
             <code>{{ p.id }}</code>
           </span>
@@ -32,7 +32,7 @@
         </li>
       </ul>
       <p v-else-if="searched" class="muted">没找到可选的人，换个姓名或 PID 片段再试。</p>
-      <p v-if="chosen" class="chosen">已选：{{ chosen.name }}（{{ chosen.id }}）</p>
+      <p v-if="chosen" class="chosen">已选：{{ label(chosen) }}（{{ chosen.id }}）</p>
     </div>
   </div>
 </template>
@@ -40,6 +40,7 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { genealogyApi } from '../api/index.js';
+import { clanName, fullName } from '../utils/personName.js';
 import { notify } from '../store.js';
 
 const props = defineProps({
@@ -66,6 +67,10 @@ const chosen = computed(() => {
     || results.value.find((p) => p.id === id)
     || null;
 });
+
+function label(p) {
+  return clanName(p, !!props.genealogyId);
+}
 
 function meta(p) {
   return [p.rank, p.years, p.native_place, p.branch].filter(Boolean).join(' · ');
@@ -97,7 +102,7 @@ async function doSearch() {
     } else {
       const key = q.toLowerCase();
       results.value = props.persons.filter((p) => {
-        const blob = [p.id, p.name, ...(p.alias || [])].join(' ').toLowerCase();
+        const blob = [p.id, p.name, p.surname, p.given_name, fullName(p), ...(p.alias || [])].join(' ').toLowerCase();
         return blob.includes(key);
       });
     }

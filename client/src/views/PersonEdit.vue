@@ -6,7 +6,7 @@
       <div class="page-head" style="margin-bottom: 8px">
         <div>
           <router-link to="/people" class="back">← 我的人物</router-link>
-          <h1>{{ canEdit ? '编辑人物' : '查看人物' }} · {{ person.name }}</h1>
+          <h1>{{ canEdit ? '编辑人物' : '查看人物' }} · {{ headingName }}</h1>
         </div>
         <div class="head-actions">
           <button v-if="!genealogyId" class="btn" @click="publish">{{ person.status === 'published' ? '更新到前台' : '发布人物' }}</button>
@@ -45,7 +45,12 @@
               <option value="relative">其他族人</option>
             </select>
           </div>
-          <div class="field"><label>姓名 *</label><input v-model="form.name" /></div>
+          <PersonNameFields
+            v-model:surname="form.surname"
+            v-model:given-name="form.given_name"
+            :disabled="!canEdit"
+            :hint="genealogyId ? '谱里通常只写名，姓单独存放。' : '姓和名分开填写。'"
+          />
           <div class="field"><label>字/号</label><input v-model="form.aliasText" /></div>
           <div class="field"><label>性别</label><select v-model="form.gender"><option value="male">男</option><option value="female">女</option><option value="unknown">未填</option></select></div>
           <div class="field"><label>行第</label><input v-model="form.rank" /></div>
@@ -108,12 +113,16 @@
         <h4>添加子女</h4>
         <p class="muted">直接写出下一代。保存后会自动挂上父子关系，可继续点进子女页往下加。</p>
         <div class="form-grid">
-          <div class="field"><label>姓名 *</label><input v-model="childForm.name" placeholder="子女姓名" /></div>
+          <PersonNameFields
+            v-model:surname="childForm.surname"
+            v-model:given-name="childForm.given_name"
+            hint="子女一般随父姓，这里只填名。"
+          />
           <div class="field"><label>性别</label><select v-model="childForm.gender"><option value="male">男</option><option value="female">女</option><option value="unknown">未填</option></select></div>
           <div class="field"><label>行第</label><input v-model="childForm.rank" placeholder="如 行一" /></div>
           <div class="field"><label>出生年</label><input v-model.number="childForm.birth_year" type="number" /></div>
         </div>
-        <button class="btn" @click="createChild" :disabled="childBusy || !childForm.name.trim()">
+        <button class="btn" @click="createChild" :disabled="childBusy || !childForm.given_name.trim()">
           {{ childBusy ? '添加中…' : '添加这位子女' }}
         </button>
       </div>
@@ -168,8 +177,9 @@ import { personApi, genealogyApi } from '../api/index.js';
 import { notify, askConfirm, copyId } from '../store.js';
 import PersonPicker from '../components/PersonPicker.vue';
 import MediaEditor from '../components/MediaEditor.vue';
+import PersonNameFields from '../components/PersonNameFields.vue';
 import { filledMedia, splitMedia } from '../utils/media.js';
-import { surnameFromName } from '../utils/surname.js';
+import { givenName, fullName, clanName } from '../utils/personName.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -182,7 +192,7 @@ const fatherName = ref('');
 const childId = ref('');
 const children = ref([]); // 当前人物的子女 [{ id, name }]
 const childBusy = ref(false);
-const childForm = reactive({ name: '', gender: 'male', rank: '', birth_year: null });
+const childForm = reactive({ surname: '', given_name: '', gender: 'male', rank: '', birth_year: null });
 const fatherIds = ref(new Set()); // 当前父亲及其祖先，设为子女会成环
 const childIds = ref(new Set()); // 已是子女的人
 const descendantIds = ref(new Set()); // 全部后代，设为父亲会成环
@@ -219,12 +229,13 @@ const childCandidates = computed(() =>
 );
 const form = reactive({
   kind: 'relative',
-  name: '', aliasText: '', gender: 'male', rank: '',
+  surname: '', given_name: '', aliasText: '', gender: 'male', rank: '',
   birth_year: null, death_year: null, native_place: '', spouse: '', bio: '', memoir: '',
 });
 const photos = ref([]);
 const videos = ref([]);
-const surname = computed(() => surnameFromName(form.name));
+const surname = computed(() => form.surname);
+const headingName = computed(() => clanName(person.value, !!genealogyId.value) || person.value?.name || '');
 
 async function load() {
   try {
@@ -233,9 +244,11 @@ async function load() {
     canEdit.value = r.can_edit !== false;
     canDelete.value = r.can_delete !== false;
     canEditRelations.value = r.can_edit_relations !== false;
+    childForm.surname = r.person.surname || '';
     Object.assign(form, {
       kind: r.person.kind || 'relative',
-      name: r.person.name,
+      surname: r.person.surname || '',
+      given_name: givenName(r.person),
       aliasText: (r.person.alias || []).join('，'),
       gender: r.person.gender || 'unknown',
       rank: r.person.rank || '',
@@ -267,7 +280,7 @@ async function load() {
       allRels = (await genealogyApi.relations(r.person.genealogy_id)).relations;
     }
     const names = {};
-    candidates.value.forEach((p) => { names[p.id] = p.name; });
+    candidates.value.forEach((p) => { names[p.id] = genealogyId.value ? givenName(p) : fullName(p); });
     relatedNames.value = names;
     const nameOfLocal = (id) => names[id] || relatedNames.value[id] || id;
 
@@ -314,7 +327,8 @@ onMounted(load);
 function payload() {
   const out = {
     kind: form.kind,
-    name: form.name,
+    surname: form.surname.trim(),
+    given_name: form.given_name.trim(),
     gender: form.gender,
     alias: form.aliasText.split(/[,，、]/).map((s) => s.trim()).filter(Boolean),
     bio: form.bio,
@@ -329,9 +343,14 @@ function payload() {
 
 async function save() {
   message.value = '';
+  if (!form.surname.trim() || !form.given_name.trim()) {
+    message.value = '请分别填写姓和名。';
+    return;
+  }
   busy.value = true;
   try {
-    await personApi.update(pid, payload());
+    const r = await personApi.update(pid, payload());
+    if (r.person) person.value = r.person;
     message.value = '已保存';
   } catch (err) {
     message.value = err.message;
@@ -344,7 +363,7 @@ async function setFather() {
   message.value = '';
   try {
     const r = await personApi.setFather(pid, fatherId.value);
-    fatherName.value = r.father_name;
+    fatherName.value = genealogyId.value ? (r.father_given_name || r.father_name) : r.father_name;
     message.value = '父子关系已更新';
   } catch (err) {
     message.value = err.message;
@@ -367,19 +386,23 @@ async function clearFather() {
 }
 
 async function createChild() {
-  const name = childForm.name.trim();
-  if (!name) return;
+  const given = childForm.given_name.trim();
+  if (!given) return;
   childBusy.value = true;
   message.value = '';
   try {
-    const payload = { name, gender: childForm.gender };
+    const payload = {
+      surname: (childForm.surname || form.surname).trim(),
+      given_name: given,
+      gender: childForm.gender,
+    };
     if (childForm.rank) payload.rank = childForm.rank;
     if (childForm.birth_year !== null && childForm.birth_year !== '') {
       payload.birth_year = Number(childForm.birth_year);
     }
     const r = await personApi.addChild(pid, payload);
-    notify('已添加子女「' + r.person.name + '」，父子关系已连上');
-    childForm.name = '';
+    notify('已添加子女「' + fullName(r.person) + '」，父子关系已连上');
+    childForm.given_name = '';
     childForm.rank = '';
     childForm.birth_year = null;
     childForm.gender = 'male';
@@ -425,7 +448,9 @@ async function removeChild(c) {
 }
 
 function nameOf(id) {
-  return candidates.value.find((p) => p.id === id)?.name || relatedNames.value[id] || id;
+  const hit = candidates.value.find((p) => p.id === id);
+  if (hit) return genealogyId.value ? givenName(hit) : fullName(hit);
+  return relatedNames.value[id] || id;
 }
 
 async function addComment() {

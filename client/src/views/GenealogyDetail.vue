@@ -55,10 +55,10 @@
     <section class="card pad" style="margin-top: 18px">
       <h2 class="section-title">人物（{{ persons.length }}）</h2>
       <table v-if="persons.length" class="data-table">
-        <thead><tr><th>姓名</th><th>字/号</th><th>生卒</th><th>状态</th><th></th></tr></thead>
+        <thead><tr><th>名</th><th>字/号</th><th>生卒</th><th>状态</th><th></th></tr></thead>
         <tbody>
           <tr v-for="p in persons" :key="p.id">
-            <td><router-link :to="'/persons/' + p.id">{{ p.name }}</router-link></td>
+            <td><router-link :to="'/persons/' + p.id">{{ p.given_name || p.name }}</router-link></td>
             <td>{{ (p.alias || []).join('、') || '—' }}</td>
             <td>{{ years(p) }}</td>
             <td><span class="tag" :class="p.status === 'published' ? 'tag-pub' : 'tag-draft'">{{ p.status === 'published' ? '已发布' : '草稿' }}</span></td>
@@ -85,6 +85,7 @@ import { store } from '../store.js';
 import { genealogyApi, claimApi, hallApi } from '../api/index.js';
 import { notify, askConfirm } from '../store.js';
 import LineageNode from '../components/LineageNode.vue';
+import { mapClanLineage } from '../utils/personName.js';
 
 const route = useRoute();
 const gid = route.params.id;
@@ -125,7 +126,7 @@ async function load() {
     ]);
     g.value = gr.genealogy;
     persons.value = pr.persons;
-    lineage.value = lr.lineage;
+    lineage.value = mapClanLineage(lr.lineage || []);
     halls.value = hr.halls || [];
     Object.assign(info, {
       surname: gr.genealogy.surname_name || '',

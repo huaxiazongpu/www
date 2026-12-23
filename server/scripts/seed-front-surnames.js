@@ -104,6 +104,8 @@ async function main() {
             id,
             genealogy_id: genealogy.id,
             branch: genealogy.branch,
+            surname: surname.name,
+            given_name: p.name.startsWith(surname.name) ? p.name.slice(surname.name.length) : p.name,
             name: p.name,
             alias: [p.alias],
             gender: 'male',

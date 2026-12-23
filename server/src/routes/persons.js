@@ -10,11 +10,14 @@ import { writeAudit } from '../utils/audit.js';
 import { newClaimId, newCommentId, newPersonId, newStandalonePersonId } from '../utils/ids.js';
 import { wouldCycle, setFatherRelation, clearFatherRelation } from '../utils/relations.js';
 import { normalizeMediaList } from '../utils/media.js';
+import { composePersonName, applyPersonName } from '../utils/personName.js';
 
 const router = Router();
 
 const personFields = {
   branch: z.string().trim().max(80).optional(),
+  surname: z.string().trim().max(20).optional(),
+  given_name: z.string().trim().max(40).optional(),
   name: z.string().trim().min(1).max(60).optional(),
   alias: z.array(z.string().trim().max(40)).max(20).optional(),
   gender: z.enum(['male', 'female', 'unknown']).optional(),
@@ -33,9 +36,8 @@ const personFields = {
 const updatePersonSchema = z.object(personFields);
 const createPersonSchema = z.object({
   ...personFields,
-  name: z.string().trim().min(1, '请填姓名').max(60),
   genealogy_id: z.string().trim().max(80).optional(),
-});
+}).refine((d) => d.given_name || d.name, { message: '请填名', path: ['given_name'] });
 const attachSchema = z.object({
   genealogy_id: z.string().trim().min(1, '请选择谱书'),
 });
@@ -51,7 +53,9 @@ const commentSchema = z.object({
 });
 
 const childSchema = z.object({
-  name: z.string().trim().min(1, '请填姓名').max(60),
+  surname: z.string().trim().max(20).optional(),
+  given_name: z.string().trim().max(40).optional(),
+  name: z.string().trim().min(1).max(60).optional(),
   gender: z.enum(['male', 'female', 'unknown']).optional(),
   alias: z.array(z.string().trim().max(40)).max(20).optional(),
   birth_year: z.number().int().min(-2000).max(2100).nullable().optional(),
@@ -60,7 +64,7 @@ const childSchema = z.object({
   native_place: z.string().trim().max(120).optional(),
   spouse: z.string().trim().max(80).optional(),
   bio: z.string().max(10000).optional(),
-});
+}).refine((d) => d.given_name || d.name, { message: '请填名', path: ['given_name'] });
 
 function uid(req) {
   return String(req.user.id || req.user._id);
@@ -187,6 +191,14 @@ router.post('/', requireAuth, async (req, res, next) => {
       id = newStandalonePersonId();
     }
     const { genealogy_id: _gid, ...rest } = applied.data;
+    const fallbackSurname = genealogyId
+      ? ((await Genealogy.findOne({ id: genealogyId }).select('surname_name').lean())?.surname_name || '')
+      : '';
+    const named = composePersonName(rest, fallbackSurname);
+    if (!named) {
+      return res.status(400).json({ code: 'BAD_INPUT', message: '请填姓和名' });
+    }
+    Object.assign(rest, named);
     const doc = await Person.create({
       ...rest,
       gender: rest.gender || 'unknown',
@@ -268,6 +280,10 @@ router.put('/:id', requireAuth, async (req, res, next) => {
     if (applied.error) return res.status(400).json({ code: 'BAD_INPUT', message: applied.error });
     const before = p.toObject();
     Object.assign(p, applied.data);
+    const fallbackSurname = (g && g.surname_name) || p.surname || '';
+    if (!applyPersonName(p, applied.data, fallbackSurname)) {
+      return res.status(400).json({ code: 'BAD_INPUT', message: '请填姓和名' });
+    }
     p.version = (p.version || 1) + 1;
     await p.save();
     await writeAudit(req, 'person.update', 'person', p.id, before, p.toObject());
@@ -402,7 +418,7 @@ router.post('/:id/father', requireAuth, async (req, res, next) => {
     }
     const before = await setFatherRelation(p.genealogy_id || '', p.id, fatherId);
     await writeAudit(req, 'person.set_father', 'person', p.id, before, { father_id: fatherId });
-    res.json({ code: 'OK', father_id: fatherId, father_name: father.name });
+    res.json({ code: 'OK', father_id: fatherId, father_name: father.name, father_given_name: father.given_name || '' });
   } catch (err) {
     next(err);
   }
@@ -438,9 +454,14 @@ router.post('/:id/children', requireAuth, async (req, res, next) => {
         code: 'BAD_INPUT', message: '填写的信息格式不对', details: parsed.error.flatten().fieldErrors,
       });
     }
+    const named = composePersonName(parsed.data, p.surname || (g && g.surname_name) || '');
+    if (!named) {
+      return res.status(400).json({ code: 'BAD_INPUT', message: '请填姓和名' });
+    }
     const id = standalone ? newStandalonePersonId() : await newPersonId(g.id);
     const child = await Person.create({
       ...parsed.data,
+      ...named,
       gender: parsed.data.gender || 'unknown',
       kind: 'relative',
       id,

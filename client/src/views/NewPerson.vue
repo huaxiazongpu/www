@@ -6,7 +6,11 @@
       <div v-if="error" class="alert">{{ error }}</div>
       <form v-if="canEnter" @submit.prevent="submit">
         <div class="form-grid">
-          <div class="field"><label>姓名 *</label><input v-model="form.name" /></div>
+          <PersonNameFields
+            v-model:surname="form.surname"
+            v-model:given-name="form.given_name"
+            :hint="surnameHint"
+          />
           <div class="field"><label>字/号</label><input v-model="form.aliasText" placeholder="多个用逗号隔开" /></div>
           <div class="field"><label>性别</label><select v-model="form.gender"><option value="male">男</option><option value="female">女</option><option value="unknown">未填</option></select></div>
           <div class="field"><label>行第</label><input v-model="form.rank" placeholder="如 行一" /></div>
@@ -45,7 +49,7 @@ import { notify } from '../store.js';
 import PersonPicker from '../components/PersonPicker.vue';
 import MediaEditor from '../components/MediaEditor.vue';
 import { filledMedia } from '../utils/media.js';
-import { surnameFromName } from '../utils/surname.js';
+import PersonNameFields from '../components/PersonNameFields.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -53,9 +57,12 @@ const gid = route.params.id;
 const persons = ref([]);
 const photos = ref([]);
 const videos = ref([]);
-const surname = computed(() => surnameFromName(form.name));
+const surname = computed(() => form.surname);
+const surnameHint = computed(() => (
+  form.surname ? '这部谱姓' + form.surname + '，这里只填名。' : '谱里通常只写名，姓单独存放。'
+));
 const form = reactive({
-  name: '', aliasText: '', gender: 'male', rank: '',
+  surname: '', given_name: '', aliasText: '', gender: 'male', rank: '',
   birth_year: null, death_year: null, native_place: '', spouse: '', bio: '', memoir: '',
   father_id: String(route.query.father || ''),
 });
@@ -71,6 +78,7 @@ onMounted(async () => {
       error.value = '你还不能在这部谱里录入人物。请先申请加入，等谱管理员同意。';
       return;
     }
+    form.surname = gr.genealogy?.surname_name || '';
     persons.value = (await genealogyApi.persons(gid)).persons || [];
   } catch (err) {
     error.value = err.message;
@@ -79,10 +87,15 @@ onMounted(async () => {
 
 async function submit() {
   error.value = '';
+  if (!form.surname.trim() || !form.given_name.trim()) {
+    error.value = '请分别填写姓和名。';
+    return;
+  }
   busy.value = true;
   try {
     const payload = {
-      name: form.name,
+      surname: form.surname.trim(),
+      given_name: form.given_name.trim(),
       gender: form.gender,
       alias: form.aliasText.split(/[,，、]/).map((s) => s.trim()).filter(Boolean),
       bio: form.bio,
@@ -94,7 +107,7 @@ async function submit() {
     if (form.father_id) payload.father_id = form.father_id;
     payload.media = [...filledMedia(photos.value, 'photo'), ...filledMedia(videos.value, 'video')];
     const r = await genealogyApi.createPerson(gid, payload);
-    notify('人物「' + payload.name + '」已录入' + (form.father_id ? '，并已挂上父亲' : ''));
+    notify('人物「' + payload.surname + payload.given_name + '」已录入' + (form.father_id ? '，并已挂上父亲' : ''));
     router.push('/persons/' + r.person.id);
   } catch (err) {
     error.value = err.message;

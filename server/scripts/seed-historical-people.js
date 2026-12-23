@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { connectDB } from '../src/db/connect.js';
 import { Person } from '../src/models/index.js';
+import { splitPersonName } from '../src/utils/personName.js';
 
 const people = [
   {
@@ -63,6 +64,7 @@ async function main() {
       {
         $set: {
           ...item,
+          ...splitPersonName(item.name),
           genealogy_id: '',
           kind: 'ancestor',
           visibility: 'public',

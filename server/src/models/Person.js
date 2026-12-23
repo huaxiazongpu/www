@@ -10,6 +10,8 @@ const personSchema = new Schema(
     // self=本人，ancestor=祖先，relative=其他族人。资料可由创建者代写，不必本人来建。
     kind: { type: String, enum: ['self', 'ancestor', 'relative'], default: 'relative' },
     branch: { type: String, trim: true, default: '' },
+    surname: { type: String, trim: true, default: '', index: true },
+    given_name: { type: String, trim: true, default: '' },
     name: { type: String, required: true, trim: true },
     alias: { type: [String], default: [] },
     gender: { type: String, enum: ['male', 'female', 'unknown'], default: 'unknown' },

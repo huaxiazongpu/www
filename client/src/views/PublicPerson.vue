@@ -9,7 +9,7 @@
         <router-link :to="'/view/tree/' + genealogy.id">世系图</router-link>
       </template>
       <span class="sep">›</span>
-      {{ person ? person.name : '人物' }}
+      {{ person ? displayName : '人物' }}
     </div>
     <div v-if="loading" class="muted">加载中…</div>
     <div v-else-if="error" class="alert">{{ error }}</div>
@@ -19,14 +19,15 @@
           v-if="cover"
           class="person-photo"
           :src="cover"
-          :alt="person.name + '肖像'"
+          :alt="displayName + '肖像'"
           @click="preview = cover"
         />
-        <div v-else class="person-photo person-photo-fallback">{{ person.name.slice(0, 1) }}</div>
+        <div v-else class="person-photo person-photo-fallback">{{ displayName.slice(0, 1) }}</div>
         <div>
-          <h1>{{ person.name }}</h1>
+          <h1>{{ displayName }}</h1>
           <div class="sub">{{ heroSub }}</div>
           <div class="person-tags">
+            <span v-if="person.surname" class="tag">{{ person.surname }}氏</span>
             <span class="tag tag-red">{{ person.spouse || '配氏未详' }}</span>
             <span class="tag">{{ person.native_place || '籍贯未详' }}</span>
             <span v-if="children.length" class="tag">{{ childCountLabel }}</span>
@@ -102,7 +103,7 @@
             <h2 class="section-title">自传 · 自述</h2>
             <blockquote v-if="memoirParas.length" class="quote-block">
               <p v-for="(para, i) in memoirParas" :key="'memoir-' + i">{{ para }}</p>
-              <div class="quote-sign">—— {{ person.name }} 自述</div>
+              <div class="quote-sign">—— {{ displayName }} 自述</div>
             </blockquote>
             <p v-else class="muted">这条人物条目没有收录自述。</p>
           </section>
@@ -158,7 +159,7 @@
                 <span class="rel-type" :class="row.cls">{{ row.type }}</span>
                 <span>
                   <template v-if="row.person">
-                    <router-link :to="'/view/person/' + row.person.id">{{ row.person.name }}</router-link>
+                    <router-link :to="'/view/person/' + row.person.id">{{ clanName(row.person, !!genealogy) }}</router-link>
                     <template v-if="relExtra(row.person)">（{{ relExtra(row.person) }}）</template>
                   </template>
                   <template v-else>{{ row.text }}</template>
@@ -219,6 +220,7 @@ import { publicApi, personApi } from '../api/index.js';
 import { store, notify } from '../store.js';
 import LineageNode from '../components/LineageNode.vue';
 import { renderSu } from '../utils/suRender.js';
+import { clanName, fullName, mapClanLineage } from '../utils/personName.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -248,6 +250,7 @@ const videos = computed(() => (person.value?.media || []).filter((m) => m.type =
 const cover = computed(() => photos.value[0]?.src || '');
 const genderLabel = computed(() => ({ male: '男', female: '女' }[person.value?.gender] || ''));
 const aliasText = computed(() => (person.value?.alias || []).join('、'));
+const displayName = computed(() => clanName(person.value, !!genealogy.value));
 const heroSub = computed(() => {
   const p = person.value;
   if (!p) return '';
@@ -294,7 +297,7 @@ const relationRows = computed(() => {
   return rows;
 });
 const lineageTitle = computed(() => {
-  const name = person.value?.name || '此人';
+  const name = displayName.value || '此人';
   return kinView.value === 'ancestors' ? name + ' · 父亲祖辈' : name + ' · 子孙关系';
 });
 const lineageEmpty = computed(() => (
@@ -393,7 +396,7 @@ async function loadLineage() {
   try {
     const depth = kinView.value === 'ancestors' ? 12 : (chartMode.value === 'su' ? 8 : 4);
     const d = await publicApi.personLineage(route.params.id, { view: kinView.value, depth });
-    lineage.value = d.lineage || [];
+    lineage.value = genealogy.value ? mapClanLineage(d.lineage || []) : (d.lineage || []);
     lineageTotal.value = d.total || 0;
     lineageLoadedKey.value = key;
   } catch (e) {
@@ -436,7 +439,7 @@ async function load() {
 
 function setPersonTitle() {
   if (!person.value) return;
-  document.title = person.value.name + (genealogy.value ? ' · ' + genealogy.value.name : '') + ' · 华夏总谱';
+  document.title = fullName(person.value) + (genealogy.value ? ' · ' + genealogy.value.name : '') + ' · 华夏总谱';
 }
 
 function onKey(e) {

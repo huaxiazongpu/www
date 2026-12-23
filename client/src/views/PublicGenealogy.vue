@@ -28,7 +28,7 @@
                 <tr>
                   <th>始迁祖</th>
                   <td v-if="g.founder">
-                    <router-link :to="'/view/person/' + g.founder.id">{{ g.founder.name }}</router-link>
+                    <router-link :to="'/view/person/' + g.founder.id">{{ g.founder.given_name || g.founder.name }}</router-link>
                     <span v-if="founderNote">（{{ founderNote }}）</span>
                   </td>
                   <td v-else>未详</td>
@@ -70,9 +70,9 @@
           <hr class="aside-sep">
           <h2 class="section-title">人物举例</h2>
           <div v-for="p in (g.examples || [])" :key="p.id" class="mini-person">
-            <span class="mini-photo placeholder">{{ p.name.slice(0, 1) }}</span>
+            <span class="mini-photo placeholder">{{ (p.given_name || p.name).slice(0, 1) }}</span>
             <div class="mini-body">
-              <router-link :to="'/view/person/' + p.id">{{ p.name }}</router-link>
+              <router-link :to="'/view/person/' + p.id">{{ p.given_name || p.name }}</router-link>
               （{{ p.gen }}世）<br>
               {{ p.spouse || '配氏未详' }} · {{ p.years || '生卒未详' }}
             </div>
