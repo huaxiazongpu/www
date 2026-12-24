@@ -4,11 +4,13 @@ import { config } from './config/index.js';
 import { ensureDemoHall } from './utils/ensureDemoHall.js';
 import { ensurePersonNames } from './utils/ensurePersonNames.js';
 import { ensureGenealogySurnames } from './utils/ensureGenealogySurnames.js';
+import { backfillMerit } from './utils/merit.js';
 
 await connectDB();
 await ensureDemoHall();
 await ensureGenealogySurnames();
 await ensurePersonNames();
+await backfillMerit();
 
 const server = app.listen(config.port, () => {
   console.log(`[server] 华夏总谱 API 已启动: http://localhost:${config.port}`);

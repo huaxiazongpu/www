@@ -1,10 +1,14 @@
 /**
  * 公开只读接口（无需登录）。
  * 硬规则：只出 status=published 且 visibility=public 的谱与人物；
- * 输出字段走白名单，绝不透出 claimed_by / contributors / reviewers / admins 等内部字段。
+ * 输出字段走白名单。人物维护人只出公开显示名和角色，不透出内部账号字段。
  */
 import express from 'express';
-import { Surname, Genealogy, Person, Relation, Source, Hall, Comment } from '../models/index.js';
+import { Surname, Genealogy, Person, Relation, Source, Hall, Comment, Follow } from '../models/index.js';
+import { optionalAuth } from '../middleware/auth.js';
+import { findUserById, loadUsersByIds, userPublic } from '../utils/users.js';
+import { revisionFilesOf } from '../utils/media.js';
+import { toRichHtml } from '../utils/richtext.js';
 
 const router = express.Router();
 
@@ -53,8 +57,21 @@ const hOut = (h) => ({
   genealogy_id: h.genealogy_id || '',
   photos: (h.photos || []).map(mediaOut),
   videos: (h.videos || []).map(mediaOut),
-  events: (h.events || []).map((e) => ({ year: e.year || '', title: e.title || '', detail: e.detail || '' })),
-  news: (h.news || []).map((n) => ({ date: n.date || '', tag: n.tag || '', title: n.title || '', summary: n.summary || '' })),
+  events: (h.events || []).map((e) => ({ year: e.year || '', title: e.title || '', detail: toRichHtml(e.detail) })),
+  news: (h.news || []).map((n) => ({ date: n.date || '', tag: n.tag || '', title: n.title || '', summary: toRichHtml(n.summary) })),
+  revisions: (h.revisions || []).map((r) => {
+    const files = revisionFilesOf(r);
+    const first = files[0] || { pdf: '', filename: '' };
+    return {
+      edition: r.edition || '',
+      year: r.year || '',
+      editor: r.editor || '',
+      note: toRichHtml(r.note),
+      files,
+      pdf: first.pdf,
+      filename: first.filename,
+    };
+  }),
   version_no: h.version_no || 1,
   updated_at: h.updated_at,
 });
@@ -485,6 +502,44 @@ router.get('/persons/:id', async (req, res, next) => {
       years: formatYears(x.birth_year, x.death_year),
     });
 
+    const maintainerIds = [];
+    const maintainerRoles = [];
+    const pushMaintainer = (id, role) => {
+      const key = String(id || '').trim();
+      if (!key || maintainerIds.includes(key)) return;
+      maintainerIds.push(key);
+      maintainerRoles.push(role);
+    };
+    pushMaintainer(p.claimed_by, '认领人');
+    pushMaintainer(p.owner_id, '录入人');
+    for (const cid of p.contributors || []) pushMaintainer(cid, '维护人');
+    const resolveMaintainers = async () => {
+      const users = await loadUsersByIds(maintainerIds);
+      const list = [];
+      maintainerIds.forEach((id, i) => {
+        const u = users[id];
+        if (!u) return;
+        if (list.some((m) => m.id === u.id)) return;
+        list.push({
+          id: u.id,
+          name: u.display_name || u.username,
+          role: maintainerRoles[i],
+        });
+      });
+      return list;
+    };
+    let maintainers = await resolveMaintainers();
+    if (!maintainers.length && g?.owner_id) pushMaintainer(g.owner_id, '谱书主事人');
+    if (!maintainers.length && g?.hall_id) {
+      const hall = await Hall.findOne({ id: g.hall_id }).select('owner_id').lean();
+      if (hall?.owner_id) pushMaintainer(hall.owner_id, '祠堂主事人');
+    }
+    if (!maintainers.length && g?.id) {
+      const hall = await Hall.findOne({ genealogy_id: g.id }).select('owner_id').lean();
+      if (hall?.owner_id) pushMaintainer(hall.owner_id, '祠堂主事人');
+    }
+    if (!maintainers.length) maintainers = await resolveMaintainers();
+
     res.json({
       code: 'OK',
       person: {
@@ -508,6 +563,7 @@ router.get('/persons/:id', async (req, res, next) => {
         source: c.source || '',
         created_at: c.created_at,
       })),
+      maintainers,
     });
   } catch (err) {
     next(err);
@@ -530,6 +586,35 @@ router.get('/halls', async (req, res, next) => {
         cover: (h.photos || [])[0]?.src || '',
         updated_at: h.updated_at,
       })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/users/:id', optionalAuth, async (req, res, next) => {
+  try {
+    const user = await findUserById(req.params.id);
+    if (!user || user.status !== 'active') {
+      return res.status(404).json({ code: 'NOT_FOUND', message: '用户不存在' });
+    }
+    const id = String(user.id || user._id);
+    const [followers, following] = await Promise.all([
+      Follow.countDocuments({ followee_id: id }),
+      Follow.countDocuments({ follower_id: id }),
+    ]);
+    let isFollowing = false;
+    if (req.user) {
+      const me = String(req.user.id || req.user._id);
+      isFollowing = Boolean(await Follow.exists({ follower_id: me, followee_id: id }));
+    }
+    res.json({
+      code: 'OK',
+      user: userPublic(user),
+      followers,
+      following,
+      is_following: isFollowing,
+      is_self: req.user ? String(req.user.id || req.user._id) === id : false,
     });
   } catch (err) {
     next(err);

@@ -103,6 +103,18 @@ export const genealogyApi = {
 
 export const userApi = {
   search: (q) => request(`/users/search?q=${encodeURIComponent(q)}`, { auth: true }),
+  merit: () => request('/users/merit', { auth: true }),
+  following: () => request('/users/following', { auth: true }),
+  followers: () => request('/users/followers', { auth: true }),
+  follow: (id) => request(`/users/${encodeURIComponent(id)}/follow`, { method: 'POST', auth: true }),
+  unfollow: (id) => request(`/users/${encodeURIComponent(id)}/follow`, { method: 'DELETE', auth: true }),
+};
+
+export const messageApi = {
+  threads: () => request('/messages', { auth: true }),
+  unread: () => request('/messages/unread', { auth: true }),
+  thread: (userId) => request(`/messages/${encodeURIComponent(userId)}`, { auth: true }),
+  send: (toId, text) => request('/messages', { method: 'POST', body: { to_id: toId, text }, auth: true }),
 };
 
 export const claimApi = {
@@ -144,6 +156,7 @@ export const publicApi = {
   search: (q) => request('/public/search?q=' + encodeURIComponent(q)),
   halls: () => request('/public/halls'),
   hall: (id) => request(`/public/halls/${encodeURIComponent(id)}`),
+  user: (id) => request(`/public/users/${encodeURIComponent(id)}`, { auth: true }),
 };
 
 export const personApi = {

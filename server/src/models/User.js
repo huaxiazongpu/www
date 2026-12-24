@@ -18,6 +18,7 @@ const userSchema = new Schema(
     },
     claimed_branch: { type: String, trim: true, default: '' },
     status: { type: String, enum: ['active', 'disabled'], default: 'active' },
+    merit_points: { type: Number, default: 0 },
   },
   { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' }, collection: 'users' }
 );

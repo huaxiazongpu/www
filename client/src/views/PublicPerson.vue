@@ -171,6 +171,15 @@
         </div>
 
         <aside class="card pad" id="sources">
+          <h2 class="section-title">维护人</h2>
+          <div v-if="maintainers.length">
+            <div v-for="m in maintainers" :key="m.id + m.role" class="source-item">
+              <router-link :to="'/view/user/' + m.id">{{ m.name }}</router-link>
+              <span class="muted"> · {{ m.role }}</span>
+            </div>
+          </div>
+          <p v-else class="muted small">这条人物条目还没有登记维护人。</p>
+          <hr class="aside-sep">
           <h2 class="section-title">来源出处</h2>
           <div v-if="person.sources && person.sources.length">
             <div class="source-item" v-for="(s, i) in person.sources" :key="i">
@@ -231,6 +240,7 @@ const children = ref([]);
 const siblings = ref([]);
 const grandchildren = ref([]);
 const comments = ref([]);
+const maintainers = ref([]);
 const loading = ref(true);
 const error = ref('');
 const preview = ref('');
@@ -427,6 +437,7 @@ async function load() {
     siblings.value = d.siblings || [];
     grandchildren.value = d.grandchildren || [];
     comments.value = d.comments || [];
+    maintainers.value = d.maintainers || [];
     setPersonTitle();
   } catch (e) {
     person.value = null;

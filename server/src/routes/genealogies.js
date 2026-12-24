@@ -12,6 +12,7 @@ import { resolveSurname } from '../utils/surname.js';
 import { composePersonName } from '../utils/personName.js';
 import { setFatherRelation, wouldCycle } from '../utils/relations.js';
 import { normalizeMediaList } from '../utils/media.js';
+import { awardMerit } from '../utils/merit.js';
 
 const router = Router();
 
@@ -129,6 +130,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       contributors: [String(req.user.id || req.user._id)],
     });
     await writeAudit(req, 'genealogy.create', 'genealogy', id, null, doc.toObject());
+    await awardMerit(String(req.user.id || req.user._id), 'genealogy.create', id);
     res.status(201).json({ code: 'OK', genealogy: doc });
   } catch (err) {
     next(err);
@@ -207,6 +209,7 @@ router.post('/:id/publish', requireAuth, async (req, res, next) => {
       genealogy: g.toObject(),
       persons: await Person.find({ genealogy_id: g.id }).lean(),
     });
+    await awardMerit(String(req.user.id || req.user._id), 'genealogy.publish', g.id);
     res.json({ code: 'OK', genealogy: g });
   } catch (err) {
     next(err);
@@ -507,6 +510,7 @@ router.post('/:id/persons', requireAuth, async (req, res, next) => {
     await writeAudit(req, 'person.create', 'person', id, null, {
       ...doc.toObject(), father_id: fatherId || '',
     });
+    await awardMerit(me, 'person.create', id);
     res.status(201).json({ code: 'OK', person: doc, father_id: fatherId || '' });
   } catch (err) {
     next(err);

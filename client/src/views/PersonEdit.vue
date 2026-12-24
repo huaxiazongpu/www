@@ -64,7 +64,7 @@
         <MediaEditor v-model="photos" kind="photo" title="人物照片" add-label="添加照片" hint="照片地址、标题和说明都可以手写，也可以从本机上传。上传后按姓存进 uploads 目录。" :surname="surname" />
         <MediaEditor v-model="videos" kind="video" title="人物影像" add-label="添加视频" hint="视频地址、封面、标题和说明都可以手写，也可以从本机上传。上传后按姓存进 uploads 目录。" :surname="surname" />
         </fieldset>
-        <button v-if="canEdit" class="btn" type="submit" :disabled="busy">保存修改</button>
+        <button v-if="canEdit" class="btn" type="submit" :disabled="busy">{{ busy ? '保存中…' : '保存修改' }}</button>
       </form>
 
       <div v-if="!genealogyId" class="divider"></div>
@@ -345,15 +345,18 @@ async function save() {
   message.value = '';
   if (!form.surname.trim() || !form.given_name.trim()) {
     message.value = '请分别填写姓和名。';
+    notify('请分别填写姓和名。', 'error');
     return;
   }
   busy.value = true;
   try {
     const r = await personApi.update(pid, payload());
     if (r.person) person.value = r.person;
-    message.value = '已保存';
+    message.value = '修改成功';
+    notify('修改成功');
   } catch (err) {
     message.value = err.message;
+    notify('保存失败：' + err.message, 'error');
   } finally {
     busy.value = false;
   }
@@ -365,8 +368,10 @@ async function setFather() {
     const r = await personApi.setFather(pid, fatherId.value);
     fatherName.value = genealogyId.value ? (r.father_given_name || r.father_name) : r.father_name;
     message.value = '父子关系已更新';
+    notify('父子关系已更新');
   } catch (err) {
     message.value = err.message;
+    notify('操作失败：' + err.message, 'error');
   }
 }
 

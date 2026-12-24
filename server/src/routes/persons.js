@@ -11,6 +11,7 @@ import { newClaimId, newCommentId, newPersonId, newStandalonePersonId } from '..
 import { wouldCycle, setFatherRelation, clearFatherRelation } from '../utils/relations.js';
 import { normalizeMediaList } from '../utils/media.js';
 import { composePersonName, applyPersonName } from '../utils/personName.js';
+import { awardMerit } from '../utils/merit.js';
 
 const router = Router();
 
@@ -215,6 +216,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       await ensureContributor(g, me);
     }
     await writeAudit(req, 'person.create', 'person', id, null, doc.toObject());
+    await awardMerit(me, 'person.create', id);
     res.status(201).json({ code: 'OK', person: doc });
   } catch (err) {
     next(err);
@@ -337,6 +339,7 @@ router.post('/:id/publish', requireAuth, async (req, res, next) => {
     p.version = (p.version || 1) + 1;
     await p.save();
     await writeAudit(req, 'person.publish', 'person', p.id, before, p.toObject());
+    await awardMerit(uid(req), 'person.publish', p.id);
     res.json({ code: 'OK', person: p });
   } catch (err) {
     next(err);
@@ -477,6 +480,7 @@ router.post('/:id/children', requireAuth, async (req, res, next) => {
     await writeAudit(req, 'person.add_child', 'person', p.id, null, {
       child_id: child.id, child: child.toObject(),
     });
+    await awardMerit(uid(req), 'person.create', child.id);
     res.status(201).json({ code: 'OK', person: child, father_id: p.id });
   } catch (err) {
     next(err);
@@ -530,6 +534,7 @@ router.post('/:id/comments', requireAuth, async (req, res, next) => {
       source: parsed.data.source || '',
     });
     await writeAudit(req, 'comment.create', 'comment', doc.id, null, doc.toObject());
+    await awardMerit(uid(req), 'comment.create', doc.id);
     res.status(201).json({ code: 'OK', comment: commentOut(doc) });
   } catch (err) {
     next(err);

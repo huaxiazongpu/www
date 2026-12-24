@@ -25,6 +25,8 @@ import PublicPerson from '../views/PublicPerson.vue';
 import PublicSearch from '../views/PublicSearch.vue';
 import About from '../views/About.vue';
 import Links from '../views/Links.vue';
+import PublicUser from '../views/PublicUser.vue';
+import Messages from '../views/Messages.vue';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -38,6 +40,7 @@ const router = createRouter({
     { path: '/view/tree/:id', component: PublicLineage, props: { mode: 'tree' }, meta: { title: '横排世系树' } },
     { path: '/view/su/:id', component: PublicLineage, props: { mode: 'su' }, meta: { title: '苏式垂珠图' } },
     { path: '/view/person/:id', component: PublicPerson, meta: { title: '人物' } },
+    { path: '/view/user/:id', component: PublicUser, meta: { title: '用户' } },
     { path: '/view/search', component: PublicSearch, meta: { title: '检索' } },
     // 修谱工作台（需登录）
     { path: '/', component: Home, meta: { title: '首页' } },
@@ -46,6 +49,8 @@ const router = createRouter({
     { path: '/register', component: Register, meta: { title: '注册' } },
     { path: '/login', component: Login, meta: { title: '登录' } },
     { path: '/me', component: Me, meta: { title: '个人中心', requiresAuth: true } },
+    { path: '/messages', component: Messages, meta: { title: '私信', requiresAuth: true } },
+    { path: '/messages/:userId', component: Messages, meta: { title: '私信', requiresAuth: true } },
     { path: '/start', component: StartWorkbench, meta: { title: '开始修谱', requiresAuth: true } },
     { path: '/halls', component: MyHalls, meta: { title: '我的祠堂', requiresAuth: true } },
     { path: '/halls/new', component: NewHall, meta: { title: '新建祠堂', requiresAuth: true } },

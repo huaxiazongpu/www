@@ -29,6 +29,26 @@ const hallSchema = new Schema(
       type: [{ date: String, tag: String, title: String, summary: String }],
       default: [],
     },
+    // 历次修谱记录：几修、年份、主修人、说明；一修可存多册 PDF
+    revisions: {
+      type: [{
+        edition: { type: String, trim: true, default: '' },
+        year: { type: String, trim: true, default: '' },
+        editor: { type: String, trim: true, default: '' },
+        note: { type: String, trim: true, default: '' },
+        files: {
+          type: [{
+            title: { type: String, trim: true, default: '' },
+            pdf: { type: String, trim: true, default: '' },
+            filename: { type: String, trim: true, default: '' },
+          }],
+          default: [],
+        },
+        pdf: { type: String, trim: true, default: '' },
+        filename: { type: String, trim: true, default: '' },
+      }],
+      default: [],
+    },
     visibility: {
       type: String,
       enum: ['public', 'registered', 'contacts', 'private'],

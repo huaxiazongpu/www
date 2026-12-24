@@ -4,7 +4,8 @@ import { Hall, Genealogy } from '../models/index.js';
 import { requireAuth } from '../middleware/auth.js';
 import { writeAudit } from '../utils/audit.js';
 import { newHallId } from '../utils/ids.js';
-import { normalizeMediaList, normalizeEvents, normalizeNews } from '../utils/media.js';
+import { normalizeMediaList, normalizeEvents, normalizeNews, normalizeRevisions, revisionPdfUrls } from '../utils/media.js';
+import { awardMerit } from '../utils/merit.js';
 
 const router = Router();
 
@@ -19,10 +20,11 @@ const hallFields = z.object({
   videos: z.array(z.any()).max(20),
   events: z.array(z.any()).max(30),
   news: z.array(z.any()).max(30),
+  revisions: z.array(z.any()).max(30),
 });
 const createHallSchema = hallFields.partial({
   hall_name: true, place: true, founded: true, intro: true, genealogy_id: true,
-  photos: true, videos: true, events: true, news: true,
+  photos: true, videos: true, events: true, news: true, revisions: true,
 });
 const updateHallSchema = createHallSchema.partial();
 
@@ -64,6 +66,11 @@ async function applyHallMedia(data) {
     if (news.error) return { error: news.error };
     out.news = news.items;
   }
+  if (data.revisions !== undefined) {
+    const revisions = normalizeRevisions(data.revisions);
+    if (revisions.error) return { error: revisions.error };
+    out.revisions = revisions.items;
+  }
   if (data.genealogy_id) {
     const g = await Genealogy.findOne({ id: data.genealogy_id });
     if (!g) return { error: '关联的谱书不存在' };
@@ -95,6 +102,12 @@ router.post('/', requireAuth, async (req, res, next) => {
       visibility: 'private',
     });
     await writeAudit(req, 'hall.create', 'hall', id, null, doc.toObject());
+    await awardMerit(uid(req), 'hall.create', id);
+    for (const rev of doc.revisions || []) {
+      for (const pdf of revisionPdfUrls(rev)) {
+        await awardMerit(uid(req), 'hall.revision.pdf', id + ':' + pdf);
+      }
+    }
     res.status(201).json({ code: 'OK', hall: doc });
   } catch (err) {
     next(err);
@@ -130,6 +143,14 @@ router.put('/:id', requireAuth, async (req, res, next) => {
     hall.version_no = (hall.version_no || 1) + 1;
     await hall.save();
     await writeAudit(req, 'hall.update', 'hall', hall.id, before, hall.toObject());
+    const oldPdfs = new Set((before.revisions || []).flatMap((r) => revisionPdfUrls(r)));
+    for (const rev of hall.revisions || []) {
+      for (const pdf of revisionPdfUrls(rev)) {
+        if (!oldPdfs.has(pdf)) {
+          await awardMerit(uid(req), 'hall.revision.pdf', hall.id + ':' + pdf);
+        }
+      }
+    }
     res.json({ code: 'OK', hall });
   } catch (err) {
     next(err);
@@ -149,6 +170,7 @@ router.post('/:id/publish', requireAuth, async (req, res, next) => {
     hall.version_no = (hall.version_no || 1) + 1;
     await hall.save();
     await writeAudit(req, 'hall.publish', 'hall', hall.id, before, hall.toObject());
+    await awardMerit(uid(req), 'hall.publish', hall.id);
     res.json({ code: 'OK', hall });
   } catch (err) {
     next(err);

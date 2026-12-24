@@ -11,6 +11,7 @@ import claimRoutes from './routes/claims.js';
 import publicRoutes from './routes/public.js';
 import hallRoutes from './routes/halls.js';
 import uploadRoutes, { uploadsDir } from './routes/uploads.js';
+import messageRoutes from './routes/messages.js';
 import { notFound, errorHandler } from './middleware/error.js';
 
 const app = express();
@@ -28,6 +29,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/claims', claimRoutes);
 app.use('/api/halls', hallRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/messages', messageRoutes);
 app.use('/api/public', publicRoutes);
 
 app.use(notFound);

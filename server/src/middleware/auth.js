@@ -32,6 +32,23 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+export async function optionalAuth(req, _res, next) {
+  try {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) return next();
+    const payload = jwt.verify(token, config.jwtSecret);
+    let user = await User.findOne({ id: payload.sub });
+    if (!user && /^[0-9a-fA-F]{24}$/.test(payload.sub)) {
+      user = await User.findById(payload.sub);
+    }
+    if (user && user.status === 'active') req.user = user;
+  } catch {
+    // 公开页带了过期 token 时仍按未登录处理
+  }
+  next();
+}
+
 // 预留：后续谱的发布、权限管理接口用
 export function requireRole(...roles) {
   return (req, res, next) => {

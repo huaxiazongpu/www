@@ -4,6 +4,10 @@
       <div class="avatar">{{ (store.user?.display_name || store.user?.username || '谱').slice(0, 1) }}</div>
       <h2>{{ store.user?.display_name || store.user?.username }}</h2>
       <span class="role-badge">{{ roleLabel }}</span>
+      <div class="merit-badge">功德 {{ store.user?.merit_points || 0 }}</div>
+      <p class="small muted" style="margin-top:10px">
+        <router-link :to="'/view/user/' + store.user?.id" class="inline-link">看我的公开页</router-link>
+      </p>
       <button class="btn ghost logout-btn" type="button" @click="logout">退出</button>
     </aside>
 
@@ -21,6 +25,30 @@
       <div class="info-row"><span class="k">角色</span><span class="v">{{ roleLabel }}</span></div>
       <div class="info-row"><span class="k">负责房支</span><span class="v">{{ store.user?.claimed_branch || '未认领' }}</span></div>
       <div class="info-row"><span class="k">注册时间</span><span class="v">{{ formatTime(store.user?.created_at) }}</span></div>
+      <div class="info-row"><span class="k">功德积分</span><span class="v">{{ store.user?.merit_points || 0 }}</span></div>
+
+      <h3 style="margin-top: 26px">功德记录</h3>
+      <p v-if="!meritLogs.length" class="muted">还没有功德记录。创建祠堂、录入人物、发布谱书都会加分。</p>
+      <ul v-else class="out-list">
+        <li v-for="log in meritLogs" :key="log.id">
+          {{ log.note || log.action }}
+          <span class="tag tag-pub">+{{ log.points }}</span>
+          <em class="id-hint">{{ formatTime(log.created_at) }}</em>
+        </li>
+      </ul>
+
+      <h3 style="margin-top: 26px">关注</h3>
+      <p>
+        关注 {{ following.length }} 人 · 粉丝 {{ followers.length }} 人
+        · <router-link to="/messages" class="inline-link">打开私信</router-link>
+      </p>
+      <ul v-if="following.length" class="out-list">
+        <li v-for="u in following" :key="u.id">
+          <router-link :to="'/view/user/' + u.id" class="inline-link">{{ u.display_name || u.username }}</router-link>
+          <router-link :to="'/messages/' + u.id" class="inline-link">私信</router-link>
+        </li>
+      </ul>
+      <p v-else class="muted">还没有关注别人。到对方公开页可以点关注。</p>
 
       <h3 style="margin-top: 26px">我的待办</h3>
       <div v-if="loadingTodo" class="muted">加载中…</div>
@@ -81,7 +109,7 @@
 import { computed, ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { store, notify, askConfirm, copyId } from '../store.js';
-import { claimApi, personApi, setToken } from '../api/index.js';
+import { authApi, claimApi, personApi, setToken, userApi } from '../api/index.js';
 
 const router = useRouter();
 
@@ -98,6 +126,9 @@ const toApprove = ref([]);
 const outgoing = ref([]);
 const loadingTodo = ref(true);
 const personNames = ref({});
+const meritLogs = ref([]);
+const following = ref([]);
+const followers = ref([]);
 const copiedUid = ref(false);
 async function copyUid() {
   if (!store.user?.id) return;
@@ -124,6 +155,17 @@ function statusClass(s) {
 async function load() {
   loadingTodo.value = true;
   try {
+    try {
+      store.user = (await authApi.me()).user;
+    } catch { /* 保持现有登录态 */ }
+    const [merit, followees, fans] = await Promise.all([
+      userApi.merit().catch(() => ({ logs: [] })),
+      userApi.following().catch(() => ({ users: [] })),
+      userApi.followers().catch(() => ({ users: [] })),
+    ]);
+    meritLogs.value = merit.logs || [];
+    following.value = followees.users || [];
+    followers.value = fans.users || [];
     const r = await claimApi.mine();
     incoming.value = r.incoming;
     toApprove.value = r.toApprove;

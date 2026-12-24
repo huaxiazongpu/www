@@ -1,11 +1,30 @@
-import { Hall, User } from '../models/index.js';
+import { Genealogy, Hall, User } from '../models/index.js';
 
 const DEMO_HALL_ID = 'h-he-dunben';
 
+const DEMO_REVISIONS = [
+  { edition: '初修', year: '1772', editor: '', note: '清乾隆三十七年立谱，同时定下敦本堂堂号、祠规与祠田。', pdf: '', filename: '' },
+  { edition: '续修', year: '1875', editor: '', note: '光绪元年续修，添入何家渡一股的世系分图与墓志祠记。', pdf: '', filename: '' },
+  { edition: '再续', year: '1923', editor: '', note: '民国十二年补录近代族人，谱牒由本股自行保管。', pdf: '', filename: '' },
+  { edition: '整理本', year: '2024', editor: '', note: '按旧谱逐卷录入，做成可检索的整理本，保留原卷页出处。', pdf: '', filename: '' },
+];
+
 export async function ensureDemoHall() {
   const existing = await Hall.findOne({ id: DEMO_HALL_ID });
-  if (existing) return existing;
   const owner = await User.findOne({ username: '演示族长' });
+  if (owner?.id) {
+    await Genealogy.updateMany(
+      { owner_id: { $in: ['', null] }, id: { $not: /^g-/ } },
+      { $set: { owner_id: String(owner.id) } }
+    );
+  }
+  if (existing) {
+    if (!(existing.revisions || []).length) {
+      existing.revisions = DEMO_REVISIONS;
+      await existing.save();
+    }
+    return existing;
+  }
   const hall = await Hall.create({
     id: DEMO_HALL_ID,
     name: '怀宁何氏宗祠',
@@ -54,6 +73,7 @@ export async function ensureDemoHall() {
     ],
     status: 'published',
     visibility: 'public',
+    revisions: DEMO_REVISIONS,
     version_no: 1,
     owner_id: owner ? String(owner.id) : '',
   });

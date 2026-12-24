@@ -9,3 +9,6 @@ export { ClaimRequest } from './ClaimRequest.js';
 export { Counter } from './Counter.js';
 export { Hall } from './Hall.js';
 export { Comment } from './Comment.js';
+export { MeritLog } from './MeritLog.js';
+export { Follow } from './Follow.js';
+export { Message } from './Message.js';

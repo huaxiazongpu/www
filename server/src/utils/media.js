@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { decodeUploadName } from './filename.js';
+import { hasRichContent, normalizeRichHtml } from './richtext.js';
 
-const RELATIVE = /^\/(uploads|hall)\/[A-Za-z0-9._\-\/]+$/;
+const RELATIVE = /^\/(uploads|hall)\/[\p{L}\p{N}._\-\/]+$/u;
 
 export function isSafeMediaSrc(src) {
   const s = String(src || '').trim();
@@ -57,14 +59,14 @@ export function normalizeMediaList(list, expectedType) {
 export const eventItemSchema = z.object({
   year: z.string().trim().max(20).optional().default(''),
   title: z.string().trim().max(80).optional().default(''),
-  detail: z.string().trim().max(500).optional().default(''),
+  detail: z.string().max(20000).optional().default(''),
 });
 
 export const newsItemSchema = z.object({
   date: z.string().trim().max(20).optional().default(''),
   tag: z.string().trim().max(20).optional().default(''),
   title: z.string().trim().max(80).optional().default(''),
-  summary: z.string().trim().max(400).optional().default(''),
+  summary: z.string().max(20000).optional().default(''),
 });
 
 export function normalizeEvents(list) {
@@ -74,9 +76,67 @@ export function normalizeEvents(list) {
   for (const raw of list) {
     const parsed = eventItemSchema.safeParse(raw || {});
     if (!parsed.success) return { error: '大事记填写不完整' };
-    const item = parsed.data;
-    if (!item.year && !item.title && !item.detail) continue;
+    const detail = normalizeRichHtml(parsed.data.detail, '大事记详情');
+    if (detail.error) return { error: detail.error };
+    const item = { ...parsed.data, detail: detail.html };
+    if (!item.year && !item.title && !hasRichContent(item.detail)) continue;
     items.push(item);
+  }
+  return { items };
+}
+
+export function revisionFilesOf(raw) {
+  const files = [];
+  const seen = new Set();
+  const push = (item) => {
+    const pdf = String(item?.pdf || '').trim().slice(0, 500);
+    if (!pdf || seen.has(pdf)) return;
+    seen.add(pdf);
+    files.push({
+      title: decodeUploadName(item?.title).trim().slice(0, 80),
+      pdf,
+      filename: decodeUploadName(item?.filename).trim().slice(0, 120),
+    });
+  };
+  if (Array.isArray(raw?.files)) raw.files.forEach(push);
+  if (!files.length) push({ pdf: raw?.pdf, filename: raw?.filename, title: '' });
+  return files;
+}
+
+export function revisionPdfUrls(raw) {
+  return revisionFilesOf(raw).map((file) => file.pdf);
+}
+
+export function normalizeRevisions(list) {
+  if (list == null) return { items: [] };
+  if (!Array.isArray(list) || list.length > 30) return { error: '修谱记录最多 30 条' };
+  const items = [];
+  for (const raw of list) {
+    const edition = String(raw?.edition || '').trim().slice(0, 40);
+    const year = String(raw?.year || '').trim().slice(0, 40);
+    const editor = String(raw?.editor || '').trim().slice(0, 40);
+    const noteNorm = normalizeRichHtml(raw?.note, '修谱说明');
+    if (noteNorm.error) return { error: noteNorm.error };
+    const note = noteNorm.html;
+    const files = revisionFilesOf(raw);
+    if (!edition && !year && !editor && !hasRichContent(note) && !files.length) continue;
+    if (!edition) return { error: '修谱记录请填写第几修，例如「三修」' };
+    if (files.length > 20) return { error: '每一修最多存 20 册谱书 PDF' };
+    for (const file of files) {
+      if (!isSafeMediaSrc(file.pdf)) {
+        return { error: '谱书 PDF 地址只能填 http(s) 链接，或本站 /uploads、/hall 路径' };
+      }
+    }
+    const first = files[0] || { pdf: '', filename: '' };
+    items.push({
+      edition,
+      year,
+      editor,
+      note,
+      files,
+      pdf: first.pdf,
+      filename: first.filename,
+    });
   }
   return { items };
 }
@@ -88,8 +148,10 @@ export function normalizeNews(list) {
   for (const raw of list) {
     const parsed = newsItemSchema.safeParse(raw || {});
     if (!parsed.success) return { error: '新闻填写不完整' };
-    const item = parsed.data;
-    if (!item.date && !item.title && !item.summary) continue;
+    const summary = normalizeRichHtml(parsed.data.summary, '新闻正文');
+    if (summary.error) return { error: summary.error };
+    const item = { ...parsed.data, summary: summary.html };
+    if (!item.date && !item.title && !hasRichContent(item.summary)) continue;
     items.push(item);
   }
   return { items };

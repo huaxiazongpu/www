@@ -32,6 +32,25 @@
       </section>
 
       <section class="card pad" style="margin-bottom: 24px">
+        <h2 class="section-title">修谱记录与档案</h2>
+        <ol v-if="revisions.length" class="hall-timeline">
+          <li v-for="(r, i) in revisions" :key="i">
+            <span class="hall-year">{{ r.year || r.edition }}</span>
+            <div>
+              <b>{{ r.edition }}<template v-if="r.editor"> · {{ r.editor }}</template></b>
+              <RichHtml :content="r.note" @preview="preview = $event" />
+              <ul v-if="filesOf(r).length" class="hall-pdfs">
+                <li v-for="(file, j) in filesOf(r)" :key="j">
+                  <a class="inline-link" :href="file.pdf" target="_blank" rel="noopener">{{ file.title || file.filename || '打开谱书 PDF' }}</a>
+                </li>
+              </ul>
+            </div>
+          </li>
+        </ol>
+        <p v-else class="muted">这座祠堂还没有登记历次修谱记录。</p>
+      </section>
+
+      <section class="card pad" style="margin-bottom: 24px">
         <h2 class="section-title">祠堂说明</h2>
         <p v-for="(para, i) in intro" :key="i" class="hall-intro">{{ para }}</p>
         <p v-if="!intro.length" class="muted">这座祠堂还没有填写说明。</p>
@@ -53,7 +72,7 @@
           <ol class="hall-timeline">
             <li v-for="(e, i) in events" :key="i">
               <span class="hall-year">{{ e.year }}</span>
-              <div><b>{{ e.title }}</b><p>{{ e.detail }}</p></div>
+              <div><b>{{ e.title }}</b><RichHtml :content="e.detail" @preview="preview = $event" /></div>
             </li>
           </ol>
         </section>
@@ -63,7 +82,7 @@
           <div v-for="(n, i) in news" :key="i" class="hall-news">
             <div class="hall-news-meta"><span v-if="n.tag" class="tag tag-red">{{ n.tag }}</span><time>{{ n.date }}</time></div>
             <h3>{{ n.title }}</h3>
-            <p>{{ n.summary }}</p>
+            <RichHtml :content="n.summary" @preview="preview = $event" />
           </div>
         </section>
       </div>
@@ -79,7 +98,8 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { publicApi } from '../api/index.js';
-import { introParagraphs } from '../utils/media.js';
+import { introParagraphs, revisionFiles } from '../utils/media.js';
+import RichHtml from '../components/RichHtml.vue';
 
 const route = useRoute();
 const hall = ref(null);
@@ -92,7 +112,12 @@ const photos = computed(() => hall.value?.photos || []);
 const videos = computed(() => hall.value?.videos || []);
 const events = computed(() => hall.value?.events || []);
 const news = computed(() => hall.value?.news || []);
+const revisions = computed(() => hall.value?.revisions || []);
 const intro = computed(() => introParagraphs(hall.value?.intro));
+
+function filesOf(revision) {
+  return revisionFiles(revision).filter((file) => file.pdf);
+}
 
 async function load() {
   loading.value = true;

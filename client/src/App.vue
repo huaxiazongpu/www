@@ -80,6 +80,7 @@ const workbenchLinks = [
   { to: '/halls', label: '我的祠堂' },
   { to: '/people', label: '我的人物' },
   { to: '/genealogies', label: '我的谱书' },
+  { to: '/messages', label: '私信' },
 ];
 const isWorkbench = computed(() => workbenchLinks.some((item) => isWorkbenchLink(item.to)));
 
@@ -89,6 +90,7 @@ function isWorkbenchLink(to) {
   if (to === '/halls') return route.path === '/halls' || route.path.startsWith('/halls/');
   if (to === '/people') return route.path === '/people' || route.path.startsWith('/people/') || route.path.startsWith('/persons/');
   if (to === '/genealogies') return route.path === '/genealogies' || route.path.startsWith('/genealogies/');
+  if (to === '/messages') return route.path === '/messages' || route.path.startsWith('/messages/');
   return route.path === to;
 }
 

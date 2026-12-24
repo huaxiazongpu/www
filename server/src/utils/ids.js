@@ -24,6 +24,14 @@ export function newHallId() {
   return 'h-' + Date.now().toString(36) + '-' + crypto.randomBytes(2).toString('hex');
 }
 
+export function newMeritId() {
+  return 'm-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
+}
+
+export function newMessageId() {
+  return 'msg-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
+}
+
 // 独立人物：尚未挂谱时用 p-s- 开头
 export function newStandalonePersonId() {
   return 'p-s-' + Date.now().toString(36) + '-' + crypto.randomBytes(3).toString('hex');
