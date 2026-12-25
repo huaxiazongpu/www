@@ -11,6 +11,11 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// 按 Unicode 字符拆开，避免把扩展区汉字拆成两个乱码
+function charsOf(text) {
+  return Array.from(String(text == null ? '' : text));
+}
+
 // 把树的 root 扁平化成 nodes 数组：{ n, d, parent, _slot }
 function flatten(root, maxDepth) {
   const nodes = [];
@@ -24,12 +29,12 @@ function flatten(root, maxDepth) {
   return nodes;
 }
 
-function nameHeight(n) { return String(n.name || '').length * (NAME + 4) + 6; }
+function nameHeight(n) { return charsOf(n.name).length * (NAME + 4) + 6; }
 
 function vtext(x, y, text, size, cls, href, spacing, anchor) {
   const step = size + (spacing || 0);
   const ta = anchor ? ' text-anchor="' + anchor + '"' : '';
-  const inner = String(text).split('').map((ch, i) =>
+  const inner = charsOf(text).map((ch, i) =>
     '<tspan x="' + x + '" y="' + (y + i * step) + '"' + ta + '>' + esc(ch) + '</tspan>'
   ).join('');
   const body = '<text class="' + cls + '">' + inner + '</text>';
@@ -126,7 +131,7 @@ function renderPage(pg, index, count, nodes, rootGen, sheetW, title, personHref)
     // 生卒
     if (n.years) out.push(htext(x, y + nh + 10, n.years, 'su-years', 'middle', 10));
     // 配氏
-    if (n.spouse) out.push(vtext(x - 50, y + 6, String(n.spouse).slice(0, 12), 9.5, 'su-bio3', null, 1.5));
+    if (n.spouse) out.push(vtext(x - 50, y + 6, charsOf(n.spouse).slice(0, 12).join(''), 9.5, 'su-bio3', null, 1.5));
   });
 
   out.push('<path d="M34 ' + (sheetH - 48) + ' H' + (sheetW - 34) + '" stroke="#d9cdb6" stroke-width="0.8"/>');

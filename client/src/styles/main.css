@@ -606,16 +606,16 @@ a { color: inherit; text-decoration: none; }
 .su-page-svg .su-line { fill: none; stroke: #b04a3a; stroke-width: 0.9; }
 .su-page-svg .su-bus { stroke: #a8432f; }
 .su-page-svg .su-gen-box { fill: #26231f; stroke: #f5efe0; stroke-width: 1.4; }
-.su-page-svg .su-head { font-family: "Songti SC", "SimSun", serif; fill: #5a5041; letter-spacing: 4px; }
-.su-page-svg .su-pagefoot { font-family: "Songti SC", "SimSun", serif; fill: #8a7c68; letter-spacing: 2px; }
-.su-page-svg .su-gen-label { font-family: "Songti SC", "SimSun", serif; font-size: 16px; font-weight: 600; fill: #fffdf7; text-anchor: middle; }
-.su-page-svg .su-name { font-family: "Songti SC", "SimSun", serif; font-size: 19px; font-weight: 600; fill: #2b2620; writing-mode: tb; }
+.su-page-svg .su-head { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; fill: #5a5041; letter-spacing: 4px; }
+.su-page-svg .su-pagefoot { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; fill: #8a7c68; letter-spacing: 2px; }
+.su-page-svg .su-gen-label { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; font-size: 16px; font-weight: 600; fill: #fffdf7; text-anchor: middle; }
+.su-page-svg .su-name { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; font-size: 19px; font-weight: 600; fill: #2b2620; }
 .su-page-svg a:hover .su-name { fill: #9c3b2c; }
-.su-page-svg .su-bio1 { font-family: "Songti SC", "SimSun", serif; font-size: 12px; fill: #8b6b3f; }
-.su-page-svg .su-bio3 { font-family: "Songti SC", "SimSun", serif; font-size: 9.5px; fill: #9a7c50; }
-.su-page-svg .su-years { font-family: "Songti SC", "SimSun", serif; fill: #8a7c68; }
-.su-page-svg .su-cite { font-family: "Songti SC", "SimSun", serif; fill: #a19580; }
-.su-page-svg .su-carry { font-family: "Songti SC", "SimSun", serif; fill: #9c3b2c; letter-spacing: 1px; }
+.su-page-svg .su-bio1 { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; font-size: 12px; fill: #8b6b3f; }
+.su-page-svg .su-bio3 { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; font-size: 9.5px; fill: #9a7c50; }
+.su-page-svg .su-years { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; fill: #8a7c68; }
+.su-page-svg .su-cite { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; fill: #a19580; }
+.su-page-svg .su-carry { font-family: var(--serif), "SimSun-ExtB", "Noto Serif CJK SC", serif; fill: #9c3b2c; letter-spacing: 1px; }
 
 /* 公开谱库首页祠堂入口 */
 .hall-entry {
