@@ -313,16 +313,23 @@ const lineageTitle = computed(() => {
 const lineageEmpty = computed(() => (
   kinView.value === 'ancestors' ? '暂无父亲祖辈记录。' : '暂无子孙关系记录。'
 ));
+const TREE_DEPTH = 16;
+const SU_DEPTH = 8;
+const ANCESTOR_DEPTH = 12;
+
 const lineageHint = computed(() => {
   if (!lineage.value.length) return '';
   if (kinView.value === 'ancestors' && lineageTotal.value <= 1) return '尚未录入父亲，图中先显示本人。';
   if (kinView.value === 'descendants' && lineageTotal.value <= 1) return '尚未录入子女，图中先显示本人。';
+  if (chartMode.value === 'tree') {
+    return '共 ' + lineageTotal.value + ' 人。点左侧加减可在本页收起或展开；超过 ' + TREE_DEPTH + ' 世再点「展开此支」。点姓名可打开对应人物页。';
+  }
   return '共 ' + lineageTotal.value + ' 人。点姓名可打开对应人物页。';
 });
 const su = computed(() => renderSu({
   lineage: lineage.value,
   rootId: lineage.value[0]?.id || '',
-  maxDepth: kinView.value === 'ancestors' ? 12 : 8,
+  maxDepth: kinView.value === 'ancestors' ? ANCESTOR_DEPTH : SU_DEPTH,
   title: lineageTitle.value,
   personHref: (id) => '/view/person/' + encodeURIComponent(id),
 }));
@@ -367,9 +374,13 @@ function chartQuery(extra = {}) {
   return { ...route.query, kin: kinView.value, chart: chartMode.value, ...extra };
 }
 
+function lineageDepth() {
+  if (kinView.value === 'ancestors') return ANCESTOR_DEPTH;
+  return chartMode.value === 'su' ? SU_DEPTH : TREE_DEPTH;
+}
+
 function lineageKey() {
-  const depth = kinView.value === 'ancestors' ? 12 : (chartMode.value === 'su' ? 8 : 4);
-  return [route.params.id, kinView.value, chartMode.value, depth].join('|');
+  return [route.params.id, kinView.value, chartMode.value, lineageDepth()].join('|');
 }
 
 function openLineage() {
@@ -404,7 +415,7 @@ async function loadLineage() {
   lineageLoading.value = true;
   lineageError.value = '';
   try {
-    const depth = kinView.value === 'ancestors' ? 12 : (chartMode.value === 'su' ? 8 : 4);
+    const depth = lineageDepth();
     const d = await publicApi.personLineage(route.params.id, { view: kinView.value, depth });
     lineage.value = genealogy.value ? mapClanLineage(d.lineage || []) : (d.lineage || []);
     lineageTotal.value = d.total || 0;

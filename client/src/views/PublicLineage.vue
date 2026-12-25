@@ -24,7 +24,7 @@
       </select>
       <label>显示至</label>
       <select v-model.number="depth" @change="reload">
-        <option v-for="d in depthOptions" :key="d" :value="d">{{ ['','一','二','三','四','五','六','七','八'][d] }}世</option>
+        <option v-for="d in depthOptions" :key="d" :value="d">{{ depthLabel(d) }}世</option>
       </select>
       <input v-model="findText" type="text" placeholder="在世系中找姓名" />
       <span class="tree-legend">{{ mode === 'su' ? '每页四五世 · 点姓名看人物详情' : '点姓名看人物详情' }}</span>
@@ -73,7 +73,11 @@ const lineage = ref([]);
 const total = ref(0);
 const rootId = ref(route.query.root ? String(route.query.root) : '');
 const depth = ref(route.query.depth ? Number(route.query.depth) : (props.mode === 'su' ? 8 : 3));
-const depthOptions = computed(() => (props.mode === 'su' ? [3, 4, 5, 6, 7, 8] : [3, 4, 5, 6]));
+const depthOptions = computed(() => (props.mode === 'su' ? [3, 4, 5, 6, 7, 8] : [3, 4, 5, 6, 8, 10, 12]));
+const CN_DEPTH = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+function depthLabel(d) {
+  return CN_DEPTH[d] || String(d);
+}
 const findText = ref('');
 
 const rootOptions = computed(() => suRootOptions(lineage.value));
@@ -117,13 +121,21 @@ function reload() {
 
 function onFind() { /* 输入触发 computed 重算，此处仅占位 */ }
 
-onMounted(reload);
-watch(() => route.params.id, reload);
-watch(() => props.mode, () => {
-  if (!route.query.depth) depth.value = props.mode === 'su' ? 8 : 3;
+function applyQuery() {
+  rootId.value = route.query.root ? String(route.query.root) : '';
+  const qDepth = Number(route.query.depth);
+  if (Number.isFinite(qDepth) && qDepth > 0) depth.value = qDepth;
+  else depth.value = props.mode === 'su' ? 8 : 3;
+}
+
+onMounted(() => {
+  applyQuery();
   reload();
 });
-watch(() => route.query.root, (v) => { rootId.value = v ? String(v) : ''; });
+watch(() => [route.params.id, route.query.root, route.query.depth, props.mode].join('|'), () => {
+  applyQuery();
+  reload();
+});
 </script>
 
 <style scoped>

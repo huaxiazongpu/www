@@ -42,7 +42,7 @@ const hasVisibleChildren = computed(() => !!(props.node.children && props.node.c
 const personPath = computed(() => (props.editable ? '/persons/' : '/view/person/') + props.node.id);
 const expandTo = computed(() => (
   props.genealogyId
-    ? { path: '/view/tree/' + props.genealogyId, query: { root: props.node.id, depth: '3' } }
+    ? { path: '/view/tree/' + props.genealogyId, query: { root: props.node.id, depth: '12' } }
     : { path: '/view/person/' + props.node.id, query: { kin: 'descendants', chart: 'tree' }, hash: '#lineage' }
 ));
 </script>

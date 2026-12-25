@@ -130,10 +130,10 @@ async function loadPublicPerson(id) {
   return p || null;
 }
 
-function clampDepth(raw, fallback) {
+function clampDepth(raw, fallback, max = 12) {
   let depth = parseInt(raw, 10);
   if (!Number.isFinite(depth)) depth = fallback;
-  return Math.max(1, Math.min(depth, 12));
+  return Math.max(1, Math.min(depth, max));
 }
 
 function lineageNode(p, level, kids, childCount, depth) {
@@ -360,7 +360,7 @@ router.get('/persons/:id/lineage', async (req, res, next) => {
     if (!root) return res.status(404).json({ code: 'NOT_FOUND', message: '人物不存在或未公开' });
 
     const view = req.query.view === 'ancestors' ? 'ancestors' : 'descendants';
-    const depth = clampDepth(req.query.depth, view === 'ancestors' ? 12 : 8);
+    const depth = clampDepth(req.query.depth, view === 'ancestors' ? 12 : 16, view === 'ancestors' ? 12 : 20);
     let genealogy = null;
     if (root.genealogy_id) {
       genealogy = await Genealogy.findOne({ id: root.genealogy_id, ...PUB_G }).lean();
